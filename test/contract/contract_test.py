@@ -1,6 +1,8 @@
 import schemathesis
 import pytest
 
+import utils.transport
+import utils.session
 base_url = "http://127.0.0.1:3000"
 
 schema = schemathesis.from_path("openapi.yaml", base_url=base_url)
