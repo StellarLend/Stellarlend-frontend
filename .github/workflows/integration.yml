@@ -48,15 +48,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            contracts-repo/target/wasm32v1-none/release/stellar_lend_lending.wasm
-            contracts-repo/target/wasm32-unknown-unknown/release/stellar_lend_lending.wasm
+            contracts-repo/stellar-lend/target/wasm32v1-none/release/stellarlend_lending.wasm
           key: soroban-contracts-wasm-${{ env.CONTRACTS_COMMIT }}
 
       - name: Set up Rust toolchain
         if: steps.cache-wasm.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32v1-none wasm32-unknown-unknown
+          targets: wasm32v1-none
 
       - name: Set up Stellar CLI
         if: steps.cache-wasm.outputs.cache-hit != 'true'
@@ -80,7 +79,9 @@ jobs:
           elif [ -d "contracts/lending" ]; then
             cd contracts/lending
           fi
-          stellar contract build --package stellar-lend-lending || cargo build --target wasm32-unknown-unknown --release
+          # The crate is named `stellarlend-lending` at the pinned commit. Soroban SDK 25
+          # rejects wasm32-unknown-unknown on Rust 1.82+, so only wasm32v1-none is used.
+          stellar contract build --package stellarlend-lending || cargo build --target wasm32v1-none --release
 
       - name: Locate compiled WASM
         run: |
