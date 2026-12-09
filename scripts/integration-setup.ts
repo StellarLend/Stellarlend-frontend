@@ -43,14 +43,29 @@ async function waitForRpcReady(server: rpc.Server, timeoutMs = 60000) {
   throw new Error(`Timeout waiting for RPC at ${RPC_URL}`);
 }
 
-async function fundKeypair(publicKey: string) {
+// Quickstart reports Soroban RPC healthy before its Friendbot is up, so early
+// requests get 502s. Retry until Friendbot answers or the timeout expires.
+async function fundKeypair(publicKey: string, timeoutMs = 120000) {
   console.log(`Funding account ${publicKey} via Friendbot...`);
   const friendbotUrl = `${HORIZON_URL}/friendbot?addr=${encodeURIComponent(publicKey)}`;
-  const res = await fetch(friendbotUrl);
-  if (!res.ok) {
-    throw new Error(`Friendbot funding failed for ${publicKey}: ${res.status} ${await res.text()}`);
+  const start = Date.now();
+  let lastError = "";
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(friendbotUrl);
+      if (res.ok) {
+        console.log(`Funded ${publicKey}`);
+        return;
+      }
+      lastError = `${res.status} ${await res.text()}`;
+      // A 4xx other than 429 will not succeed on retry.
+      if (res.status >= 400 && res.status < 500 && res.status !== 429) break;
+    } catch (err: unknown) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    await wait(3000);
   }
-  console.log(`Funded ${publicKey}`);
+  throw new Error(`Friendbot funding failed for ${publicKey}: ${lastError}`);
 }
 
 async function main() {
