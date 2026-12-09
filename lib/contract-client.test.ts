@@ -72,6 +72,7 @@ import {
   pauseTypeToScVal,
   readContract,
   set_pause,
+  DEFAULT_PAUSE_TTL_LEDGERS,
   type PauseType,
 } from "./contract-client";
 
@@ -338,7 +339,7 @@ describe("lib/contract-client", () => {
       expect(invokeContract(tx)?.functionName.toString()).toBe("set_pause");
       expect(
         invokeContract(tx)?.args.map((arg) => scValToNative(arg)),
-      ).toEqual([adminKeypair.publicKey(), "Withdraw", true]);
+      ).toEqual(["Withdraw", true, DEFAULT_PAUSE_TTL_LEDGERS]);
       expect(mocks.getAccount).toHaveBeenCalledWith(adminKeypair.publicKey());
       expect(mocks.prepareTransaction).toHaveBeenCalledTimes(1);
       expect(mocks.sendTransaction).toHaveBeenCalledTimes(1);

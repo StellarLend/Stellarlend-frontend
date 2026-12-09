@@ -179,13 +179,22 @@ export async function get_pause_state(
   }
 }
 
+/** Default pause TTL for set_pause: roughly one day of 5-second ledgers. */
+export const DEFAULT_PAUSE_TTL_LEDGERS = 17_280;
+
+/**
+ * Calls the lending contract's `set_pause(pause_type, paused, ttl_ledgers)`.
+ * The admin keypair signs as the transaction source, which satisfies the
+ * contract's admin/guardian auth check.
+ */
 export async function set_pause(
   adminKeypair: Keypair,
   pauseType: PauseType,
   paused: boolean,
   contractId = config.lendingId,
   rpcUrl = config.rpc,
-  networkPassphrase = config.networkPassphrase
+  networkPassphrase = config.networkPassphrase,
+  ttlLedgers = DEFAULT_PAUSE_TTL_LEDGERS
 ): Promise<string> {
   validateContractId(contractId);
   const server = getRpcServer(rpcUrl);
@@ -195,7 +204,7 @@ export async function set_pause(
   try {
     const tx = new TransactionBuilder(adminAccount, { fee: "10000", networkPassphrase })
       .addOperation(
-        new Contract(contractId).call("set_pause", new Address(adminKeypair.publicKey()).toScVal(), pauseArg, nativeToScVal(paused))
+        new Contract(contractId).call("set_pause", pauseArg, nativeToScVal(paused), nativeToScVal(ttlLedgers, { type: "u32" }))
       )
       .setTimeout(TimeoutInfinite)
       .build();
@@ -211,7 +220,7 @@ export async function set_pause(
   const preparedTx = await server.prepareTransaction(
     new TransactionBuilder(adminAccount, { fee: "10000", networkPassphrase })
       .addOperation(
-        new Contract(contractId).call("set_pause", new Address(adminKeypair.publicKey()).toScVal(), pauseArg, nativeToScVal(paused))
+        new Contract(contractId).call("set_pause", pauseArg, nativeToScVal(paused), nativeToScVal(ttlLedgers, { type: "u32" }))
       )
       .setTimeout(TimeoutInfinite)
       .build()
