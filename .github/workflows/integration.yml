@@ -109,9 +109,9 @@ jobs:
           echo "Waiting for Soroban RPC readiness at http://localhost:8000/rpc..."
           ATTEMPTS=0
           MAX_ATTEMPTS=60
-          until curl -s -X POST -H 'Content-Type: application/json' \
+          until grep -q "healthy" <<< "$(curl -s -X POST -H 'Content-Type: application/json' \
             -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' \
-            http://localhost:8000/rpc | grep -q "healthy"; do
+            http://localhost:8000/rpc)"; do
             ATTEMPTS=$((ATTEMPTS+1))
             if [ $ATTEMPTS -ge $MAX_ATTEMPTS ]; then
               echo "Timeout waiting for Soroban RPC to be ready."
