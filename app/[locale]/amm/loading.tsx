@@ -1,13 +1,10 @@
 import { getTranslations } from "next-intl/server";
 import { Skeleton } from "@/components/ui";
 
-export default async function AmmLoading({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: "common" });
+// Next.js does not pass `params` to loading.tsx, so the locale comes from the
+// request (set by the next-intl middleware) instead.
+export default async function AmmLoading() {
+  const t = await getTranslations("common");
 
   return (
     <Skeleton label={t("loading")} className="mx-auto max-w-6xl px-4 py-10">
