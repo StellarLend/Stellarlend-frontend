@@ -75,7 +75,7 @@ export function DocsPage({ data }: DocsPageProps) {
 
   return (
     <article className="mx-auto max-w-3xl space-y-10">
-      <h1 className="text-4xl font-bold">{t("title")}</h1>
+      <h1 className="text-3xl font-bold break-words sm:text-4xl">{t("title")}</h1>
 
       <Section contentClassName="mut space-y-3 text-sm leading-relaxed" title={t("overview.title")}>
         <p>{t("overview.body")}</p>
