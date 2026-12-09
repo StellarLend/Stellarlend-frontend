@@ -199,10 +199,15 @@ export async function set_pause(
   validateContractId(contractId);
   const server = getRpcServer(rpcUrl);
   const adminAccount = await server.getAccount(adminKeypair.publicKey());
+  // TransactionBuilder.build() bumps the source account's sequence number, so the
+  // probe transaction below would leave the real one with a skipped sequence
+  // (txBadSeq). Build each transaction from its own copy of the account.
+  const startSequence = adminAccount.sequenceNumber();
+  const freshAccount = () => new Account(adminKeypair.publicKey(), startSequence);
 
   let pauseArg = pauseTypeToScVal(pauseType);
   try {
-    const tx = new TransactionBuilder(adminAccount, { fee: "10000", networkPassphrase })
+    const tx = new TransactionBuilder(freshAccount(), { fee: "10000", networkPassphrase })
       .addOperation(
         new Contract(contractId).call("set_pause", pauseArg, nativeToScVal(paused), nativeToScVal(ttlLedgers, { type: "u32" }))
       )
@@ -218,7 +223,7 @@ export async function set_pause(
   }
 
   const preparedTx = await server.prepareTransaction(
-    new TransactionBuilder(adminAccount, { fee: "10000", networkPassphrase })
+    new TransactionBuilder(freshAccount(), { fee: "10000", networkPassphrase })
       .addOperation(
         new Contract(contractId).call("set_pause", pauseArg, nativeToScVal(paused), nativeToScVal(ttlLedgers, { type: "u32" }))
       )
