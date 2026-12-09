@@ -1,4 +1,4 @@
-import { Page } from "@playwright/test";
+import { expect, Page } from "@playwright/test";
 
 export type FreighterScenario =
   | { status: "not_installed" }
@@ -67,6 +67,25 @@ export async function setupFreighterMock(page: Page, scenario: FreighterScenario
             window.location.origin
           );
         }
+      } else if (type === "REQUEST_ALLOWED_STATUS" || type === "SET_ALLOWED_STATUS") {
+        // A connected wallet has already allowed this site; a declining user never does.
+        window.postMessage(
+          {
+            source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
+            messagedId: messageId,
+            isAllowed: sc.status === "connected",
+          },
+          window.location.origin
+        );
+      } else if (type === "REQUEST_PUBLIC_KEY") {
+        window.postMessage(
+          {
+            source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
+            messagedId: messageId,
+            publicKey: sc.status === "connected" ? sc.address : "",
+          },
+          window.location.origin
+        );
       } else if (type === "REQUEST_NETWORK_DETAILS" || type === "REQUEST_NETWORK") {
         window.postMessage(
           {
@@ -83,6 +102,20 @@ export async function setupFreighterMock(page: Page, scenario: FreighterScenario
       }
     });
   }, scenario);
+}
+
+/**
+ * Opens the wallet picker from the first "Connect Freighter" button and chooses
+ * Freighter. The header and the markets card both open the same picker dialog.
+ */
+export async function connectFreighterViaPicker(page: Page) {
+  await page.getByRole("button", { name: /Connect Freighter/i }).first().click();
+  const dialog = page.getByRole("dialog", { name: /Connect a Wallet/i });
+  await expect(dialog).toBeVisible();
+  const freighter = dialog.getByRole("button", { name: /Freighter/ });
+  await expect(freighter).toBeEnabled();
+  await freighter.click();
+  return dialog;
 }
 
 export type HorizonAccountMockOptions = {

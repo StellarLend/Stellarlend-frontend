@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { setupFreighterMock, mockHorizonAccount } from "./fixtures/freighter";
+import { connectFreighterViaPicker, setupFreighterMock, mockHorizonAccount } from "./fixtures/freighter";
 
 const TEST_ADDRESS = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
@@ -12,31 +12,30 @@ test.describe("Wallet Connection Flows", () => {
     });
   });
 
-  test("scenario 1: shows not installed message when Freighter is not detected", async ({ page }) => {
+  test("scenario 1: marks Freighter as not installed in the wallet picker", async ({ page }) => {
     await setupFreighterMock(page, { status: "not_installed" });
     await page.goto("/markets");
 
-    // Click Connect Freighter
     const connectBtn = page.getByRole("button", { name: /Connect Freighter/i }).first();
     await expect(connectBtn).toBeVisible();
     await connectBtn.click();
 
-    // Verify not detected message
-    await expect(
-      page.getByText("Freighter wallet not detected. Install it from freighter.app, or keep browsing in demo mode.")
-    ).toBeVisible();
+    // The picker lists Freighter as unavailable and links to its install page.
+    const dialog = page.getByRole("dialog", { name: /Connect a Wallet/i });
+    await expect(dialog).toBeVisible();
+    const freighter = dialog.getByRole("button", { name: /Freighter/ });
+    await expect(freighter).toBeDisabled();
+    await expect(freighter).toContainText("Not installed");
   });
 
-  test("scenario 2: shows declined message when user declines connection", async ({ page }) => {
+  test("scenario 2: shows the rejection in the picker when the user declines", async ({ page }) => {
     await setupFreighterMock(page, { status: "declined" });
     await page.goto("/markets");
 
-    const connectBtn = page.getByRole("button", { name: /Connect Freighter/i }).first();
-    await expect(connectBtn).toBeVisible();
-    await connectBtn.click();
+    const dialog = await connectFreighterViaPicker(page);
 
-    // Verify declined message
-    await expect(page.getByText("Wallet connection was declined.")).toBeVisible();
+    await expect(dialog.getByRole("alert")).toContainText(/rejected/i);
+    await expect(page.getByText("Demo mode (no wallet connected)")).toBeVisible();
   });
 
   test("scenario 3: connects successfully and displays funded balance", async ({ page }) => {
@@ -45,16 +44,14 @@ test.describe("Wallet Connection Flows", () => {
 
     await page.goto("/markets");
 
-    const connectBtn = page.getByRole("button", { name: /Connect Freighter/i }).first();
-    await expect(connectBtn).toBeVisible();
-    await connectBtn.click();
+    await connectFreighterViaPicker(page);
 
     // Verify address is displayed in shortened form: GA5ZSEJY...K4KZVN (slice 0,8 ... -6)
     await expect(page.getByText("GA5ZSEJY...K4KZVN")).toBeVisible();
-    await expect(page.getByText("250.50 XLM")).toBeVisible();
+    await expect(page.getByText("- 250.50 XLM")).toBeVisible();
 
-    // Disconnect button in header
-    const disconnectBtn = page.getByRole("button", { name: "GA5Z...KZVN" });
+    // Disconnect button in header shows the short address and balance
+    const disconnectBtn = page.getByRole("button", { name: "GA5Z...KZVN (250.50 XLM)" });
     await expect(disconnectBtn).toBeVisible();
 
     // Click disconnect
@@ -68,11 +65,9 @@ test.describe("Wallet Connection Flows", () => {
 
     await page.goto("/markets");
 
-    const connectBtn = page.getByRole("button", { name: /Connect Freighter/i }).first();
-    await expect(connectBtn).toBeVisible();
-    await connectBtn.click();
+    await connectFreighterViaPicker(page);
 
     await expect(page.getByText("GA5ZSEJY...K4KZVN")).toBeVisible();
-    await expect(page.getByText("0.00 (unfunded on testnet) XLM")).toBeVisible();
+    await expect(page.getByText("- 0.00 (unfunded on testnet) XLM")).toBeVisible();
   });
 });

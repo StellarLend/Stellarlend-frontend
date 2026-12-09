@@ -45,6 +45,7 @@ test.describe('mobile navigation', () => {
       navigation.getByRole('link', { name: /^Markets$/i }),
       navigation.getByRole('link', { name: /^History$/i }),
       navigation.getByRole('link', { name: /^Flash loans$/i }),
+      navigation.getByRole('link', { name: /^Liquidate$/i }),
       navigation.getByRole('link', { name: /^AMM$/i }),
       navigation.getByRole('link', { name: /^Governance$/i }),
       navigation.getByRole('link', { name: /^Docs$/i }),
@@ -67,6 +68,9 @@ test.describe('markets trade sheet', () => {
     const tradeButtons = page.getByRole('button', { name: /^Trade XLM$/i });
     await expect(tradeButtons.first()).toBeVisible();
 
+    // Playwright scrolls the button into view on click, so do that first and
+    // measure the page position the user actually sees before opening the sheet.
+    await tradeButtons.first().scrollIntoViewIfNeeded();
     const scrollYbefore = await page.evaluate(() => window.scrollY);
     await tradeButtons.first().click();
 
