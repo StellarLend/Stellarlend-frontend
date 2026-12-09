@@ -9,6 +9,7 @@ import {
   rpc,
   scValToNative,
 } from "@stellar/stellar-sdk";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -147,12 +148,13 @@ async function main() {
       throw new Error(`WASM upload failed with status: ${txStatus.status}`);
     }
 
+    // The upload returns the WASM hash as bytes (a Uint8Array, not a Buffer). The
+    // hash is just SHA-256 of the WASM, so fall back to computing it locally.
     const wasmHashVal = txStatus.returnValue ? scValToNative(txStatus.returnValue) : null;
-    const wasmHash: Buffer = Buffer.isBuffer(wasmHashVal)
-      ? wasmHashVal
-      : typeof wasmHashVal === "string"
-      ? Buffer.from(wasmHashVal, "hex")
-      : (installOp as unknown as { wasm: Buffer }).wasm;
+    const wasmHash: Buffer =
+      wasmHashVal instanceof Uint8Array && wasmHashVal.length === 32
+        ? Buffer.from(wasmHashVal)
+        : createHash("sha256").update(wasmBytes).digest();
 
     console.log(`Installed WASM.`);
 
