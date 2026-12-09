@@ -71,6 +71,10 @@ jobs:
 
       - name: Build pinned contract WASM
         if: steps.cache-wasm.outputs.cache-hit != 'true'
+        env:
+          # The contracts repo pins Rust 1.91.0 via rust-toolchain.toml, which stellar-cli
+          # refuses for contract builds; use the stable toolchain installed above instead.
+          RUSTUP_TOOLCHAIN: stable
         run: |
           echo "Building lending contract at pinned commit ${{ env.CONTRACTS_COMMIT }}..."
           cd contracts-repo
