@@ -811,13 +811,13 @@ function MarketsAppInner() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex min-w-0 max-w-full items-center gap-2 text-sm">
             <span className="mut whitespace-nowrap">{t("controls.sortLabel")}</span>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(parseMarketSort(e.target.value))}
               aria-label={t("controls.sortLabel")}
-              className="rounded-lg border border-[var(--line)] bg-transparent px-3 py-1.5 text-sm"
+              className="min-w-0 max-w-full rounded-lg border border-[var(--line)] bg-transparent px-3 py-1.5 text-sm"
             >
               <option value="default">{t("controls.sortDefault")}</option>
               <option value="supplyApy">{t("controls.sortSupplyApy")}</option>

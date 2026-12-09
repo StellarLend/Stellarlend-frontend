@@ -216,7 +216,7 @@ export function DocsPage({ data }: DocsPageProps) {
         <dl className="space-y-3 text-xs">
           {ENV_VARS.map(({ name, optional }) => (
             <div key={name} className="flex flex-col gap-1 border-b border-[var(--line)] pb-2 last:border-0">
-              <dt className="font-mono font-medium text-foreground">
+              <dt className="break-all font-mono font-medium text-foreground">
                 {name}
                 {optional && (
                   <span className="ml-2 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
