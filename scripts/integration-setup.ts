@@ -68,6 +68,39 @@ async function fundKeypair(publicKey: string, timeoutMs = 120000) {
   throw new Error(`Friendbot funding failed for ${publicKey}: ${lastError}`);
 }
 
+type SignableTx = Parameters<rpc.Server["sendTransaction"]>[0] & { sign: (kp: Keypair) => void };
+
+// Submit a prepared transaction and wait for a final status. sendTransaction can
+// return ERROR / TRY_AGAIN_LATER without the hash ever landing, so polling
+// getTransaction blindly would hang until the job timeout.
+async function submitAndWait(
+  server: rpc.Server,
+  tx: SignableTx,
+  label: string,
+  timeoutMs = 60000
+): Promise<rpc.Api.GetTransactionResponse> {
+  let sent = await server.sendTransaction(tx);
+  for (let attempt = 0; sent.status === "TRY_AGAIN_LATER" && attempt < 10; attempt++) {
+    await wait(2000);
+    sent = await server.sendTransaction(tx);
+  }
+  if (sent.status !== "PENDING" && sent.status !== "DUPLICATE") {
+    const detail = sent.errorResult ? sent.errorResult.toXDR("base64") : "";
+    throw new Error(`${label}: sendTransaction returned ${sent.status} ${detail}`);
+  }
+  const start = Date.now();
+  let status = await server.getTransaction(sent.hash);
+  while (status.status === "NOT_FOUND") {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error(`${label}: transaction ${sent.hash} not found after ${timeoutMs}ms`);
+    }
+    await wait(1000);
+    status = await server.getTransaction(sent.hash);
+  }
+  console.log(`${label}: ${status.status}`);
+  return status;
+}
+
 async function main() {
   const server = new rpc.Server(RPC_URL, { allowHttp: true });
   await waitForRpcReady(server);
@@ -109,13 +142,7 @@ async function main() {
 
     installTx = await server.prepareTransaction(installTx);
     installTx.sign(adminKeypair);
-    const installRes = await server.sendTransaction(installTx);
-
-    let txStatus = await server.getTransaction(installRes.hash);
-    while (txStatus.status === "NOT_FOUND") {
-      await wait(1000);
-      txStatus = await server.getTransaction(installRes.hash);
-    }
+    const txStatus = await submitAndWait(server, installTx, "Upload WASM");
     if (txStatus.status !== "SUCCESS") {
       throw new Error(`WASM upload failed with status: ${txStatus.status}`);
     }
@@ -146,13 +173,7 @@ async function main() {
 
     createTx = await server.prepareTransaction(createTx);
     createTx.sign(adminKeypair);
-    const deployRes = await server.sendTransaction(createTx);
-
-    let deployStatus = await server.getTransaction(deployRes.hash);
-    while (deployStatus.status === "NOT_FOUND") {
-      await wait(1000);
-      deployStatus = await server.getTransaction(deployRes.hash);
-    }
+    const deployStatus = await submitAndWait(server, createTx, "Create contract");
     if (deployStatus.status !== "SUCCESS") {
       throw new Error(`Contract deployment failed: ${deployStatus.status}`);
     }
@@ -178,13 +199,7 @@ async function main() {
 
   initTx = await server.prepareTransaction(initTx);
   initTx.sign(adminKeypair);
-  const initRes = await server.sendTransaction(initTx);
-
-  let initStatus = await server.getTransaction(initRes.hash);
-  while (initStatus.status === "NOT_FOUND") {
-    await wait(1000);
-    initStatus = await server.getTransaction(initRes.hash);
-  }
+  const initStatus = await submitAndWait(server, initTx, "Initialize");
   console.log(`Initialized contract. Status: ${initStatus.status}`);
 
   const depositAmount = 1_000_000_000n;
@@ -207,13 +222,7 @@ async function main() {
 
   depositTx = await server.prepareTransaction(depositTx);
   depositTx.sign(userKeypair);
-  const depRes = await server.sendTransaction(depositTx);
-
-  let depStatus = await server.getTransaction(depRes.hash);
-  while (depStatus.status === "NOT_FOUND") {
-    await wait(1000);
-    depStatus = await server.getTransaction(depRes.hash);
-  }
+  const depStatus = await submitAndWait(server, depositTx, "Deposit");
   console.log(`Deposit completed with status: ${depStatus.status}`);
 
   const envContent = [
