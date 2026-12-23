@@ -15,16 +15,25 @@ const DEFAULT_OG_IMAGE = {
 
 type Locale = (typeof locales)[number];
 
-const publicRoutes: readonly { path: string; locales: readonly Locale[] }[] = [
+export const publicRoutes: readonly { path: string; locales: readonly Locale[] }[] = [
   { path: "/", locales },
   { path: "/markets", locales },
   { path: "/amm", locales },
   { path: "/docs", locales },
   { path: "/flash-loans", locales },
   { path: "/history", locales },
+  { path: "/liquidate", locales },
   { path: "/multisig", locales },
-  { path: "/governance", locales: [defaultLocale] },
+  { path: "/vesting", locales },
+  { path: "/bridge", locales },
+  { path: "/governance", locales },
 ];
+
+export function getPublicRoutePaths(): string[] {
+  return publicRoutes.flatMap(({ path, locales: routeLocales }) =>
+    routeLocales.map((locale) => getLocalizedPath(path, locale)),
+  );
+}
 
 export function getSiteUrl(siteUrl = process.env.NEXT_PUBLIC_SITE_URL): string {
   const parsedUrl = new URL(siteUrl?.trim() || DEFAULT_SITE_URL);

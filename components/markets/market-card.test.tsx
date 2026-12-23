@@ -97,4 +97,24 @@ describe('MarketCard', () => {
     expect(onTrade).toHaveBeenCalledTimes(1);
     expect(onTrade).toHaveBeenCalledWith(market);
   });
+
+  it('does not render isolation badge or ceiling bar for non-isolated markets', () => {
+    renderCard('en');
+    expect(screen.queryByTestId('isolation-badge')).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('renders isolation badge and progressbar with aria-valuenow equal to utilisation percent', () => {
+    const isolatedMarket: Market = {
+      ...market,
+      isolation: { ceiling: BigInt(1_000_000_000), debt: BigInt(250_000_000) },
+    };
+    renderCard('en', { market: isolatedMarket });
+
+    expect(screen.getByTestId('isolation-badge')).toHaveTextContent(enMessages.market.isolation.badge);
+    const bar = screen.getByRole('progressbar');
+    expect(bar).toHaveAttribute('aria-valuenow', '25');
+    expect(bar).toHaveAttribute('aria-valuemin', '0');
+    expect(bar).toHaveAttribute('aria-valuemax', '100');
+  });
 });

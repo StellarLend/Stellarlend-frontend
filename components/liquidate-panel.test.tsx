@@ -18,19 +18,19 @@ import messages from "@/messages/en.json";
 const mocks = vi.hoisted(() => ({
   // wallet
   walletAddress: null as string | null,
+  signTransaction: vi.fn(),
   // liquidation lib
   getBorrowerPosition: vi.fn(),
   getLiquidationParams: vi.fn(),
   isPositionLiquidatable: vi.fn(),
   previewLiquidation: vi.fn(),
-  // tx lib
-  executeLiquidation: vi.fn(),
+  submitLiquidation: vi.fn(),
 }));
 
 vi.mock("@/components/wallet", () => ({
   useWallet: () => ({
     address: mocks.walletAddress,
-    signTransaction: vi.fn(),
+    signTransaction: mocks.signTransaction,
     connect: vi.fn(),
     disconnect: vi.fn(),
     balance: null,
@@ -47,14 +47,7 @@ vi.mock("@/lib/liquidation", async (importOriginal) => {
     getLiquidationParams: mocks.getLiquidationParams,
     isPositionLiquidatable: mocks.isPositionLiquidatable,
     previewLiquidation: mocks.previewLiquidation,
-  };
-});
-
-vi.mock("@/lib/tx", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/tx")>();
-  return {
-    ...actual,
-    executeLiquidation: mocks.executeLiquidation,
+    submitLiquidation: mocks.submitLiquidation,
   };
 });
 
@@ -63,7 +56,10 @@ vi.mock("@/lib/config", () => ({
     rpc: "https://rpc.example.com",
     networkPassphrase: "Test SDF Network ; September 2015",
     lendingId: "",
-    marketAssets: {},
+    marketAssets: {
+      USDC: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+      XLM: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4",
+    },
   },
   txExplorer: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
   explorer: { tx: (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}` },
@@ -142,7 +138,7 @@ beforeEach(() => {
     actualRepay: 3_000_000n,
     seizedEstimate: 3_315_000n,
   });
-  mocks.executeLiquidation.mockResolvedValue({ hash: "abc123", status: "success" });
+  mocks.submitLiquidation.mockResolvedValue({ hash: "abc123", status: "confirmed" });
 });
 
 afterEach(() => {
@@ -344,16 +340,29 @@ describe("submission flow", () => {
     fireEvent.click(screen.getByRole("button", { name: /liquidate/i }));
   }
 
-  it("renders a tx-hash explorer link after a successful submission", async () => {
+  it("renders a tx-hash explorer link after a successful submission and refetches position", async () => {
     await setupAndSubmit();
 
     const link = await screen.findByTestId("explorer-link");
     expect(link).toHaveAttribute("href", expect.stringContaining("abc123"));
     expect(screen.getByText(/liquidation submitted/i)).toBeInTheDocument();
+    expect(mocks.submitLiquidation).toHaveBeenCalledWith(
+      {
+        liquidator: WALLET_ADDRESS,
+        borrower: VALID_BORROWER,
+        debtAsset: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+        collateralAsset: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4",
+        amount: 3_000_000n,
+      },
+      mocks.signTransaction,
+    );
+    await waitFor(() =>
+      expect(mocks.getBorrowerPosition).toHaveBeenCalledTimes(2),
+    );
   });
 
-  it("renders a localised error message when executeLiquidation rejects", async () => {
-    mocks.executeLiquidation.mockRejectedValue(new Error("HostError: position healthy"));
+  it("renders a localised error message when submitLiquidation rejects", async () => {
+    mocks.submitLiquidation.mockRejectedValue(new Error("HostError: Error(Contract, #1011)"));
     await setupAndSubmit();
 
     expect(

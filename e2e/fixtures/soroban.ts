@@ -1,5 +1,6 @@
 import { Page } from "@playwright/test";
 import { nativeToScVal } from "@stellar/stellar-sdk";
+import { config } from "../../lib/config";
 
 export interface SorobanScenario {
   position?: { collateral: bigint; debt: bigint; healthFactor: bigint };
@@ -11,20 +12,7 @@ export async function mockSorobanRpc(
   page: Page,
   getScenario: () => SorobanScenario,
 ) {
-  // 1. Abort requests to any unmocked external host
-  await page.route("**/*", async (route) => {
-    const url = route.request().url();
-    if (
-      url.startsWith("http://localhost") ||
-      url.startsWith("http://127.0.0.1") ||
-      url.includes("stellar.org")
-    ) {
-      return route.continue();
-    }
-    return route.abort();
-  });
-
-  // 2. Mock Freighter transaction signing via postMessage
+  // 1. Mock Freighter transaction signing via postMessage
   await page.addInitScript(() => {
     window.addEventListener("message", (event: MessageEvent) => {
       if (event.source !== window) return;
@@ -47,8 +35,9 @@ export async function mockSorobanRpc(
     });
   });
 
-  // 3. Mock Soroban RPC methods
-  await page.route("**/soroban-testnet.stellar.org/**", async (route) => {
+  // 2. Mock Soroban RPC methods at the configured RPC URL
+  const rpcUrl = config.rpc.replace(/\/+$/, "");
+  await page.route((url) => url.href.startsWith(rpcUrl), async (route) => {
     const postData = route.request().postDataJSON();
     const method = postData?.method;
     const id = postData?.id ?? 1;

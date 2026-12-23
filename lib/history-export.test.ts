@@ -31,6 +31,25 @@ describe("lib/history-export", () => {
       );
     });
 
+    it("neutralises tab (\\t) and carriage return (\\r) formula triggers", () => {
+      expect(escapeCsvCell("\t=1")).toBe("'\t=1");
+      expect(escapeCsvCell("\r=cmd")).toBe("'\r=cmd");
+    });
+
+    it("preserves plain negative decimal numbers without prefix", () => {
+      expect(escapeCsvCell("-5.25")).toBe("-5.25");
+      expect(escapeCsvCell("-100")).toBe("-100");
+      expect(escapeCsvCell("-0")).toBe("-0");
+      expect(escapeCsvCell("-0.0")).toBe("-0.0");
+    });
+
+    it("prefixes non-numeric cells starting with -", () => {
+      expect(escapeCsvCell("-1+1")).toBe("'-1+1");
+      expect(escapeCsvCell("-SUM(A1)")).toBe("'-SUM(A1)");
+      expect(escapeCsvCell("-")).toBe("'-");
+      expect(escapeCsvCell("-abc")).toBe("'-abc");
+    });
+
     it("quotes commas, double quotes, and newlines according to RFC-4180", () => {
       expect(escapeCsvCell("value,with,commas")).toBe('"value,with,commas"');
       expect(escapeCsvCell('value with "quotes"')).toBe('"value with ""quotes"""');

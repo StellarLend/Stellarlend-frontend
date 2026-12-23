@@ -37,6 +37,8 @@ All commands below match `package.json`:
 | `npm run test:e2e` | `playwright test` | Run Playwright end-to-end browser tests. |
 | `npm run test:integration` | `vitest run --config vitest.integration.config.ts` | Run Soroban contract-client integration tests against a local Stellar Quickstart node. |
 
+See [TypeScript and ESLint compatibility](./README.md#typescript-and-eslint-compatibility) for the installed TypeScript version and why the project has not moved to TypeScript 7.
+
 ### Playwright E2E Setup
 
 Before running `npm run test:e2e` for the first time, install the Chromium browser binary:
@@ -46,6 +48,11 @@ npx playwright install chromium
 ```
 
 On Linux/CI environments that also need OS libraries, run `npx playwright install --with-deps chromium`.
+
+The Playwright config defines two projects:
+
+- **`chromium`**: runs all E2E specs except `onchain-*.spec.ts` against the default production build on port `3000` (or `PORT`).
+- **`onchain`**: runs only `onchain-*.spec.ts` against a separate build on port `3001` (or `ONCHAIN_PORT`) with `NEXT_DIST_DIR=.next-onchain` and a test `NEXT_PUBLIC_LENDING_CONTRACT_ID` so the markets UI exercises the on-chain flow with mocked Soroban RPC.
 
 ### Contract Integration Tests
 
@@ -69,6 +76,20 @@ On Linux/CI environments that also need OS libraries, run `npx playwright instal
    ```bash
    docker rm -f stellar-quickstart
    ```
+
+`scripts/integration-setup.ts` writes the following variables to `.env.integration` (and reuses existing values from the environment when re-run against the same Quickstart instance):
+
+| Variable | Description |
+| --- | --- |
+| `NEXT_PUBLIC_LENDING_CONTRACT_ID` | Deployed lending contract ID (`C...`). |
+| `NEXT_PUBLIC_SOROBAN_RPC_URL` | Local Soroban RPC endpoint (default `http://localhost:8000/rpc`). |
+| `NEXT_PUBLIC_HORIZON_URL` | Local Horizon / Friendbot endpoint (default `http://localhost:8000`). |
+| `NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE` | Standalone network passphrase for Quickstart. |
+| `TEST_ADMIN_PUBLIC_KEY` / `TEST_ADMIN_SECRET` | Admin keypair used to initialize the contract and toggle pause states. |
+| `TEST_USER_PUBLIC_KEY` / `TEST_USER_SECRET` | Seeded liquidity/read user keypair. |
+| `TEST_WRITE_USER_PUBLIC_KEY` / `TEST_WRITE_USER_SECRET` | Separate keypair used by `integration/lending-writes.test.ts` with an injected keypair signer. |
+| `TEST_DEPOSIT_AMOUNT` | Seeded deposit amount in raw base units (default `1000000000`, i.e. 100 XLM). |
+| `TEST_BORROW_AMOUNT` | Borrow amount exercised by `integration/lending-writes.test.ts` (default `100000000`, i.e. 10 XLM). |
 
 ## Adding or changing UI text
 

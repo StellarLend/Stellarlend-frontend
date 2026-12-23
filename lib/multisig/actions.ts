@@ -8,8 +8,9 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import { signTransaction } from '@stellar/freighter-api';
+import { config } from '../config';
+import { isAccountId, isContractId } from '../stellar-address';
 import { isValidGAddress } from '../api/address';
-import { config, isValidContractAddress } from '../config';
 import { toBaseUnits } from '../amount';
 import { computeApprovalBindingHash, verifyAuthEntryBinding } from './binding';
 import {
@@ -62,7 +63,9 @@ export interface CreateProposalResult {
 }
 
 /**
+ * @deprecated Use isAccountId from "@/lib/stellar-address".
  * Validates whether a string is a valid Soroban Contract ID (C-address) or Stellar G-address.
+ * @deprecated Use isContractId / isAccountId from "@/lib/stellar-address".
  */
 export function isValidStellarAddress(address?: string | null): boolean {
   if (!address || typeof address !== 'string') return false;
@@ -128,7 +131,7 @@ export function buildProposalArgs(
   if (actionType === 'InvokeContract') {
     const p = params as InvokeContractParams;
     const contract = typeof p?.contract === 'string' ? p.contract.trim() : '';
-    if (!isValidContractAddress(contract)) {
+    if (!isContractId(contract)) {
       throw new Error(`Invalid contract address: "${p?.contract ?? ''}"`);
     }
     const functionName = typeof p?.functionName === 'string' ? p.functionName.trim() : '';

@@ -142,6 +142,74 @@ describe("API client", () => {
     });
   });
 
+  it("parses Retry-After delta-seconds on 429 responses", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { code: "RATE_LIMITED", message: "Too many requests" },
+        }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "Retry-After": "5",
+          },
+        },
+      ),
+    );
+
+    const err = await fetchProtocol({ fetchImpl }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiClientError);
+    expect((err as ApiClientError).code).toBe("RATE_LIMITED");
+    expect((err as ApiClientError).retryAfterSec).toBe(5);
+  });
+
+  it("parses Retry-After HTTP-date on 429 responses", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-23T00:00:00.000Z"));
+    try {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: { code: "RATE_LIMITED", message: "Too many requests" },
+          }),
+          {
+            status: 429,
+            headers: {
+              "Content-Type": "application/json",
+              "Retry-After": "Wed, 23 Dec 2026 00:00:12 GMT",
+            },
+          },
+        ),
+      );
+
+      const err = await fetchProtocol({ fetchImpl }).catch((e: unknown) => e);
+      expect((err as ApiClientError).retryAfterSec).toBe(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves retryAfterSec undefined for invalid Retry-After and non-429 errors", async () => {
+    const invalid = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: "RATE_LIMITED", message: "slow down" } }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "soon" },
+      }),
+    );
+    const invalidErr = await fetchProtocol({ fetchImpl: invalid }).catch((e: unknown) => e);
+    expect((invalidErr as ApiClientError).retryAfterSec).toBeUndefined();
+
+    const non429 = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: "UPSTREAM_RPC_ERROR", message: "fail" } }), {
+        status: 502,
+        headers: { "Content-Type": "application/json", "Retry-After": "5" },
+      }),
+    );
+    const non429Err = await fetchProtocol({ fetchImpl: non429 }).catch((e: unknown) => e);
+    expect((non429Err as ApiClientError).retryAfterSec).toBeUndefined();
+  });
+
   it("throws ApiClientError with TIMEOUT when the request exceeds timeoutMs", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockImplementation(
       (_input, init) =>

@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
 import { formatPercentFromBps } from "@/lib/format";
 import { getStaticDocsData, type DocsData } from "@/lib/docs-data";
 import type { ParamSource } from "@/lib/markets";
@@ -42,7 +43,9 @@ const ENV_VARS = [
   { name: "NEXT_PUBLIC_LENDING_CONTRACT_ID", optional: false },
   { name: "NEXT_PUBLIC_ORACLE_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_TOKEN_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_BRIDGE_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_MULTISIG_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_VESTING_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_AMM_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID", optional: true },
@@ -66,8 +69,6 @@ const ENV_VARS = [
 
 export function DocsPage({ data }: DocsPageProps) {
   const t = useTranslations("docs");
-  const locale = useLocale();
-  const flashLoansHref = locale === "es" ? "/es/flash-loans" : "/flash-loans";
   const docsData = data ?? getStaticDocsData();
 
   const chainBadgeLabel = t("sourceBadge.chain");
@@ -131,6 +132,7 @@ export function DocsPage({ data }: DocsPageProps) {
                 <th className="p-3">{t("riskParameters.supplyApy")}</th>
                 <th className="p-3">{t("riskParameters.borrowApy")}</th>
                 <th className="p-3">{t("riskParameters.minBorrow")}</th>
+                <th className="p-3">{t("riskParameters.isolationCeiling")}</th>
                 <th className="p-3">{t("riskParameters.source")}</th>
               </tr>
             </thead>
@@ -145,6 +147,7 @@ export function DocsPage({ data }: DocsPageProps) {
                   <td className="p-3 font-mono">{formatPercentFromBps(m.supplyApyBps)}</td>
                   <td className="p-3 font-mono">{formatPercentFromBps(m.borrowApyBps)}</td>
                   <td className="p-3 font-mono">{m.minBorrow ?? t("riskParameters.notSet")}</td>
+                  <td className="p-3 font-mono">{m.isolationCeiling ?? t("riskParameters.notSet")}</td>
                   <td className="p-3">
                     <SourceBadge
                       source={m.source}
@@ -162,7 +165,7 @@ export function DocsPage({ data }: DocsPageProps) {
       <Section contentClassName="mut space-y-3 text-sm leading-relaxed" title={t("flashLoans.title")}>
         <p>{t("flashLoans.body")}</p>
         <p>
-          <a className="underline" href={flashLoansHref}>{t("flashLoans.link")}</a>
+          <Link className="underline" href="/flash-loans">{t("flashLoans.link")}</Link>
         </p>
       </Section>
 
