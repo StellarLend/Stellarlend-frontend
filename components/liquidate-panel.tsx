@@ -14,12 +14,12 @@ import {
   getLiquidationParams,
   isPositionLiquidatable,
   previewLiquidation,
+  submitLiquidation,
   type BorrowerPosition,
   type LiquidationParams,
   type LiquidationPreview,
 } from "@/lib/liquidation";
-import { executeLiquidation } from "@/lib/tx";
-import { txExplorer } from "@/lib/config";
+import { config, txExplorer } from "@/lib/config";
 import { queryKeys } from "@/lib/query-keys";
 import { useWallet } from "@/components/wallet";
 
@@ -180,19 +180,29 @@ export default function LiquidatePanel() {
     setTxHash(null);
 
     try {
-      const result = await executeLiquidation({
-        liquidator: walletAddress,
-        borrower: submittedBorrower,
-        // Debt / collateral asset addresses fall back to empty string; the
-        // contract uses them to identify assets — callers with a configured
-        // market should supply the correct contract IDs. Kept as a minimal
-        // working default for the UI scaffold.
-        debtAsset: "",
-        collateralAsset: "",
-        amount: parsed.value,
-        contractId: "",
-      });
+      const debtAsset =
+        config.marketAssets.USDC ||
+        config.marketAssets.XLM ||
+        Object.values(config.marketAssets).find(Boolean) ||
+        "";
+      const collateralAsset =
+        config.marketAssets.XLM ||
+        config.marketAssets.USDC ||
+        Object.values(config.marketAssets).find(Boolean) ||
+        "";
+
+      const result = await submitLiquidation(
+        {
+          liquidator: walletAddress,
+          borrower: submittedBorrower,
+          debtAsset,
+          collateralAsset,
+          amount: parsed.value,
+        },
+        signTransaction,
+      );
       setTxHash(result.hash);
+      await positionQuery.refetch();
     } catch (err) {
       const decoded = decodeContractError(err);
       setSubmitError(decoded.message);
@@ -206,6 +216,8 @@ export default function LiquidatePanel() {
     position,
     repayInput,
     maxRepay,
+    signTransaction,
+    positionQuery,
     t,
   ]);
 

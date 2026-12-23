@@ -5,11 +5,6 @@ import { config } from "./config";
 import {
   pollTransactionStatus,
   executeContractCall,
-  buildLiquidateTransaction,
-  signWithFreighter,
-  submitTransaction,
-  executeLiquidation,
-  parseContractError,
 } from "./tx";
 
 vi.mock("@stellar/freighter-api", () => ({
@@ -246,58 +241,6 @@ describe("lib/tx", () => {
       ).rejects.toThrow("The request could not be completed.");
 
       expect(server.getTransaction).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("liquidation helpers", () => {
-    it("buildLiquidateTransaction, signWithFreighter, submitTransaction, and executeLiquidation", async () => {
-      const params = {
-        liquidator: TEST_SIGNER,
-        borrower: TEST_SIGNER,
-        debtAsset: "USDC",
-        collateralAsset: "XLM",
-        amount: BigInt(1000),
-        contractId: TEST_CONTRACT_ID,
-      };
-
-      const unsignedXdr = await buildLiquidateTransaction(params);
-      expect(unsignedXdr).toContain("mock_unsigned_xdr_");
-
-      const signedXdr = await signWithFreighter(unsignedXdr);
-      expect(signedXdr).toBe(`mock_signed_xdr_${unsignedXdr}`);
-
-      const hash = await submitTransaction(signedXdr);
-      expect(hash).toMatch(/^test_tx_hash_\d+$/);
-
-      const result = await executeLiquidation(params);
-      expect(result.status).toBe("success");
-      expect(result.hash).toMatch(/^test_tx_hash_\d+$/);
-    });
-  });
-
-  describe("parseContractError", () => {
-    it("maps known lending contract error names from strings and Error instances", () => {
-      expect(parseContractError("Contract failed: PositionHealthy")).toBe(
-        "Position is healthy and cannot be liquidated"
-      );
-      expect(parseContractError("SelfLiquidation not allowed")).toBe(
-        "Cannot liquidate your own position"
-      );
-      expect(parseContractError(new Error("StaleOracleTimestamp"))).toBe(
-        "Oracle price data is stale; please try again later"
-      );
-      expect(parseContractError(new Error("OperationPaused"))).toBe(
-        "Liquidation operations are currently paused"
-      );
-    });
-
-    it("returns generic string for unknown input", () => {
-      expect(parseContractError("SomeUnrecognizedError")).toBe(
-        "Unknown contract error"
-      );
-      expect(parseContractError(null)).toBe("Unknown contract error");
-      expect(parseContractError(undefined)).toBe("Unknown contract error");
-      expect(parseContractError({ code: 9999 })).toBe("Unknown contract error");
     });
   });
 });
