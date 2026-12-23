@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
 import { formatPercentFromBps } from "@/lib/format";
 import { getStaticDocsData, type DocsData } from "@/lib/docs-data";
 import type { ParamSource } from "@/lib/markets";
@@ -68,8 +69,6 @@ const ENV_VARS = [
 
 export function DocsPage({ data }: DocsPageProps) {
   const t = useTranslations("docs");
-  const locale = useLocale();
-  const flashLoansHref = locale === "es" ? "/es/flash-loans" : "/flash-loans";
   const docsData = data ?? getStaticDocsData();
 
   const chainBadgeLabel = t("sourceBadge.chain");
@@ -166,7 +165,7 @@ export function DocsPage({ data }: DocsPageProps) {
       <Section contentClassName="mut space-y-3 text-sm leading-relaxed" title={t("flashLoans.title")}>
         <p>{t("flashLoans.body")}</p>
         <p>
-          <a className="underline" href={flashLoansHref}>{t("flashLoans.link")}</a>
+          <Link className="underline" href="/flash-loans">{t("flashLoans.link")}</Link>
         </p>
       </Section>
 

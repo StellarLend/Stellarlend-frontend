@@ -1,11 +1,10 @@
 "use client";
 
 import React from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { SolvencyPanel, defaultSolvencyPanelLabels } from "@/components/solvency-panel";
 import { Button, Card } from "@/components/ui";
 import { ProtocolStats } from "@/components/protocol-stats";
-import { type Locale } from "@/lib/markets";
 import type { SerializedProtocolMetrics } from "@/lib/protocol";
 import type { SerializedSolvency } from "@/lib/home-data";
 import {
@@ -42,7 +41,6 @@ function reviveSolvency(initialSolvency: SerializedSolvency): {
 }
 
 export function HomePage({ initialMetrics = null, initialSolvency = null }: HomePageProps) {
-  const locale = useLocale() as Locale;
   const t = useTranslations("home");
   const [solvency, setSolvency] = React.useState<SolvencyMetrics | null>(() =>
     initialSolvency ? reviveSolvency(initialSolvency).metrics : null,
@@ -68,9 +66,6 @@ export function HomePage({ initialMetrics = null, initialSolvency = null }: Home
     };
   }, [hasInitialSolvency]);
 
-  const marketsHref = locale === "es" ? "/es/markets" : "/markets";
-  const docsHref = locale === "es" ? "/es/docs" : "/docs";
-
   return (
     <div className="space-y-16">
       <section className="pt-8 text-center">
@@ -80,8 +75,8 @@ export function HomePage({ initialMetrics = null, initialSolvency = null }: Home
         </h1>
         <p className="mx-auto mt-5 max-w-xl mut">{t("subtitle")}</p>
         <div className="mt-8 flex justify-center gap-3">
-          <Button href={marketsHref} variant="primary">{t("launchApp")}</Button>
-          <Button href={docsHref} variant="ghost">{t("readDocs")}</Button>
+          <Button href="/markets" variant="primary">{t("launchApp")}</Button>
+          <Button href="/docs" variant="ghost">{t("readDocs")}</Button>
         </div>
       </section>
 
