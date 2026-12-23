@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "@/messages/en.json";
+import esMessages from "@/messages/es.json";
 import { CreateProposal } from "../create-proposal";
 import { buildProposalArgs, createProposal } from "@/lib/multisig/actions";
 import { isSigner } from "@/lib/multisig/reads";
@@ -55,6 +56,18 @@ vi.mock("@/lib/multisig/actions", async (importOriginal) => {
 describe("CreateProposal Component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("shows the translated template description in Spanish", () => {
+    rtlRender(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <CreateProposal isSignerOverride={true} />
+      </NextIntlClientProvider>,
+    );
+
+    expect(
+      screen.getByText(esMessages.multisig.templates.InvokeContract.description),
+    ).toBeDefined();
   });
 
   it("hides the form when connected address is not a signer", async () => {

@@ -1166,7 +1166,49 @@
     "newQuorumThreshold": "New Quorum Threshold (u32 ≥ 1)",
     "newSignerAddresses": "New Signer Addresses (one G-address per line)",
     "submitProposal": "Submit Proposal with Freighter",
-    "submitting": "Submitting..."
+    "submitting": "Submitting...",
+    "actions": {
+      "status": {
+        "simulating": "Simulating transaction and cross-checking domain binding...",
+        "approved": "Proposal approval confirmed on Stellar!",
+        "executing": "Executing proposal on Soroban...",
+        "executed": "Proposal successfully executed!",
+        "cancelling": "Cancelling proposal on Soroban...",
+        "cancelled": "Proposal cancelled.",
+        "batchSubmitting": "Submitting atomic batch execution to Soroban...",
+        "batchExecuted": "Successfully executed batch of {count, plural, =1 {1 proposal} other {# proposals}} atomically!"
+      },
+      "titles": {
+        "approve": "Approve proposal",
+        "execute": "Execute proposal",
+        "cancel": "Cancel proposal",
+        "quorumRequired": "Proposal must reach quorum before execution",
+        "alreadyApproved": "Connected wallet already approved this proposal",
+        "refresh": "Refresh on-chain state"
+      },
+      "errors": {
+        "invalidParameters": "Invalid proposal parameters.",
+        "batchLimit": "Batch size exceeded: maximum 32 proposals per batch execution."
+      }
+    },
+    "templates": {
+      "InvokeContract": {
+        "description": "Call a function on a target Soroban contract with typed arguments."
+      },
+      "SetThreshold": {
+        "description": "Change the required number of signer approvals for quorum."
+      },
+      "RotateSigners": {
+        "description": "Replace the active multisig signer set with a new list of G-addresses."
+      }
+    },
+    "argTypes": {
+      "address": "Address (G.../C...)",
+      "amount": "Amount (i128 base units)",
+      "bool": "bool",
+      "symbol": "Symbol",
+      "string": "String"
+    }
   },
   "vesting": {
     "title": "Token Vesting",

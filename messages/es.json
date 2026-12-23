@@ -1166,7 +1166,49 @@
     "newQuorumThreshold": "Nuevo Umbral de Quórum (u32 ≥ 1)",
     "newSignerAddresses": "Nuevas Direcciones de Firmantes (una dirección G por línea)",
     "submitProposal": "Enviar Propuesta con Freighter",
-    "submitting": "Enviando..."
+    "submitting": "Enviando...",
+    "actions": {
+      "status": {
+        "simulating": "Simulando la transacción y verificando la vinculación al dominio...",
+        "approved": "¡Aprobación de la propuesta confirmada en Stellar!",
+        "executing": "Ejecutando la propuesta en Soroban...",
+        "executed": "¡Propuesta ejecutada correctamente!",
+        "cancelling": "Cancelando la propuesta en Soroban...",
+        "cancelled": "Propuesta cancelada.",
+        "batchSubmitting": "Enviando la ejecución atómica por lotes a Soroban...",
+        "batchExecuted": "¡Lote de {count, plural, =1 {1 propuesta} other {# propuestas}} ejecutado atómicamente con éxito!"
+      },
+      "titles": {
+        "approve": "Aprobar propuesta",
+        "execute": "Ejecutar propuesta",
+        "cancel": "Cancelar propuesta",
+        "quorumRequired": "La propuesta debe alcanzar el quórum antes de ejecutarse",
+        "alreadyApproved": "La billetera conectada ya aprobó esta propuesta",
+        "refresh": "Actualizar el estado en cadena"
+      },
+      "errors": {
+        "invalidParameters": "Parámetros de propuesta no válidos.",
+        "batchLimit": "Tamaño de lote excedido: máximo 32 propuestas por ejecución por lotes."
+      }
+    },
+    "templates": {
+      "InvokeContract": {
+        "description": "Llama a una función de un contrato Soroban de destino con argumentos tipados."
+      },
+      "SetThreshold": {
+        "description": "Cambia el número de aprobaciones de firmantes necesarias para el quórum."
+      },
+      "RotateSigners": {
+        "description": "Reemplaza el conjunto de firmantes multifirma activo por una nueva lista de direcciones G."
+      }
+    },
+    "argTypes": {
+      "address": "Dirección (G.../C...)",
+      "amount": "Cantidad (unidades base i128)",
+      "bool": "booleano",
+      "symbol": "Símbolo",
+      "string": "Cadena de texto"
+    }
   },
   "vesting": {
     "title": "Vesting de tokens",
