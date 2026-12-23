@@ -23,6 +23,7 @@ import {
   formatTokenAmount,
   parseTokenAmount,
 } from "@/lib/amm/liquidity-math";
+import { validateFirstDeposit, type DepositIssue } from "@/lib/amm/validate";
 import { config, explorer } from "@/lib/config";
 
 type Tab = "add" | "remove";
@@ -103,6 +104,19 @@ export default function LiquidityPanel() {
         : null,
     [snapshot, amountABase, amountBBase],
   );
+  const firstDepositIssues: DepositIssue[] = useMemo(() => {
+    if (!snapshot || snapshot.totalSupply !== 0n || amountABase === null || amountBBase === null) {
+      return [];
+    }
+    return validateFirstDeposit({
+      totalSupply: snapshot.totalSupply,
+      amountA: amountABase,
+      amountB: amountBBase,
+      reserveA: snapshot.reserveA,
+      reserveB: snapshot.reserveB,
+      minLiquidity: snapshot.minimumReserve,
+    });
+  }, [snapshot, amountABase, amountBBase]);
   const removePreview = useMemo(
     () =>
       snapshot && sharesBase !== null
@@ -372,6 +386,11 @@ export default function LiquidityPanel() {
               {addPreview && !addPreview.ok && (
                 <p className="text-sm text-amber-200">{contractErrorMessage(addPreview.error)}</p>
               )}
+              {firstDepositIssues.map((issue) => (
+                <p key={issue} className="text-sm text-amber-200" role="alert">
+                  {t(`depositGuards.${issue}`)}
+                </p>
+              ))}
               {addPreview?.ok && snapshot && (
                 <div className="rounded-xl bg-white/[.03] p-4 text-sm">
                   <PreviewRow label={t("lpSharesMinted")} value={addPreview.value.shares.toString()} />
@@ -472,9 +491,9 @@ export default function LiquidityPanel() {
               !snapshot ||
               !configured ||
               (tab === "add"
-                ? !addPreview?.ok || !sufficientBalances
                 : !removePreview?.ok || !sufficientLpBalance || !aboveMinimumFloor) ||
               slippageError !== null
+                ? !addPreview?.ok || !sufficientBalances || firstDepositIssues.length > 0
             }
             onClick={() => void act()}
           >

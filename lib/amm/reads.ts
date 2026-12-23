@@ -25,6 +25,7 @@ export type PoolSnapshot = {
   maxImpactBps: ReadResult<number | "disabled">;
   minSwapIn: ReadResult<bigint>;
   minLiquidity: ReadResult<bigint>;
+  lockedLiquidity: ReadResult<bigint>;
   totalSupply: ReadResult<bigint>;
   accruedFees: ReadResult<[bigint, bigint]>;
   isFlashActive: ReadResult<boolean>;
@@ -102,6 +103,7 @@ export async function getPoolSnapshot(
     maxImpactRes,
     minSwapInRes,
     minLiquidityRes,
+    lockedLiquidityRes,
     totalSupplyRes,
     accruedFeesRes,
     isFlashActiveRes,
@@ -114,6 +116,7 @@ export async function getPoolSnapshot(
     read<number | bigint>(ammId, "get_max_impact_bps"),
     read<bigint>(ammId, "get_min_swap_in"),
     read<bigint>(ammId, "get_min_liquidity"),
+    read<bigint>(ammId, "get_locked_liquidity"),
     read<bigint>(ammId, "get_total_supply"),
     read<[unknown, unknown] | unknown[]>(ammId, "get_accrued_fees"),
     read<boolean>(ammId, "is_flash_active"),
@@ -190,6 +193,11 @@ export async function getPoolSnapshot(
     ? { ok: true, value: BigInt(minLiquidityRes.value) }
     : { ok: false, error: minLiquidityRes.reason?.message ?? "Failed to read min liquidity" };
 
+  // Permanently Locked Liquidity
+  const lockedLiquidity: ReadResult<bigint> = lockedLiquidityRes.status === "fulfilled"
+    ? { ok: true, value: BigInt(lockedLiquidityRes.value) }
+    : { ok: false, error: lockedLiquidityRes.reason?.message ?? "Failed to read locked liquidity" };
+
   // Total Supply
   const totalSupply: ReadResult<bigint> = totalSupplyRes.status === "fulfilled"
     ? { ok: true, value: BigInt(totalSupplyRes.value) }
@@ -242,6 +250,7 @@ export async function getPoolSnapshot(
     maxImpactBps,
     minSwapIn,
     minLiquidity,
+    lockedLiquidity,
     totalSupply,
     accruedFees: decodedAccruedFees,
     isFlashActive,

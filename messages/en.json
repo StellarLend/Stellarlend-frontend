@@ -814,6 +814,8 @@
     "spotPriceBA": "Spot Price (B → A)",
     "feeRate": "Fee Rate",
     "impactGuard": "Impact Guard",
+    "lockedLiquidity": "Locked Liquidity",
+    "lockedLiquidityTooltip": "Locked liquidity can never be withdrawn.",
     "minLiquidityFloor": "Min-Liquidity Floor",
     "totalLpSupply": "Total LP Supply",
     "accruedFeesA": "Accrued Fees (Token A)",
@@ -904,7 +906,16 @@
     "swapConfirmed": "Swap confirmed!",
     "viewTx": "View transaction: {hash}",
     "swapFailed": "Swap failed:",
-    "autoRefreshed": "Quote reserves auto-refreshed on focus • Snapshot time: {time}"
+    "autoRefreshed": "Quote reserves auto-refreshed on focus • Snapshot time: {time}",
+    "guards": {
+      "below_min_swap_in": "Input amount is below the pool's minimum swap requirement.",
+      "zero_output": "Output amount rounds to zero; swap cannot proceed.",
+      "impact_exceeds_guard": "Price impact exceeds the pool's safety threshold.",
+      "below_min_liquidity": "Swap would deplete the pool reserve below its minimum liquidity floor."
+    },
+    "depositGuards": {
+      "below_min_liquidity": "First deposit must mint more LP shares than the minimum liquidity."
+    }
   },
   "portfolioRisk": {
     "title": "Portfolio risk",

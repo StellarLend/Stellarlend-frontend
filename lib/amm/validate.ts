@@ -1,10 +1,33 @@
 import { IMPACT_GUARD_DISABLED, type SwapQuoteResult } from "./quote";
+import { integerSqrt } from "./liquidity-math";
 
 export type GuardIssue =
   | "below_min_swap_in"
   | "zero_output"
   | "impact_exceeds_guard"
   | "below_min_liquidity";
+
+export type DepositIssue = "below_min_liquidity";
+
+export type FirstDepositGuards = {
+  totalSupply: bigint;
+  amountA: bigint;
+  amountB: bigint;
+  reserveA: bigint;
+  reserveB: bigint;
+  minLiquidity: bigint;
+};
+
+export const GUARD_MESSAGE_KEYS: Record<GuardIssue, string> = {
+  below_min_swap_in: "guards.below_min_swap_in",
+  zero_output: "guards.zero_output",
+  impact_exceeds_guard: "guards.impact_exceeds_guard",
+  below_min_liquidity: "guards.below_min_liquidity",
+};
+
+export const DEPOSIT_ERROR_MESSAGES: Record<DepositIssue, string> = {
+  below_min_liquidity: "First deposit must mint more LP shares than the minimum liquidity.",
+};
 
 export type QuoteGuards = {
   amountIn: bigint;
@@ -60,3 +83,22 @@ export function validateQuote(
 
   return issues;
 }
+
+/**
+ * Validates a first liquidity deposit against the pool's minimum liquidity floor.
+ * On an empty pool the contract mints sqrt(amountA * amountB) total shares and
+ * permanently locks `minLiquidity` of them, so minted shares must exceed the floor.
+ */
+export function validateFirstDeposit(guards: FirstDepositGuards): DepositIssue[] {
+  const issues: DepositIssue[] = [];
+  if (guards.totalSupply !== 0n) return issues;
+  if (guards.amountA <= 0n || guards.amountB <= 0n) return issues;
+  const root = integerSqrt(guards.amountA * guards.amountB);
+  if (!root.ok) return issues;
+  if (root.value <= guards.minLiquidity) {
+    issues.push("below_min_liquidity");
+  }
+  return issues;
+}
+
+export const validateLiquidityDeposit = validateFirstDeposit;
