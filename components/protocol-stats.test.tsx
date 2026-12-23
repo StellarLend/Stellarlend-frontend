@@ -136,4 +136,45 @@ describe("ProtocolStats Component", () => {
     expect(screen.getByTestId("demo-data-badge")).toBeInTheDocument();
     expect(screen.getByText("Demo data")).toBeInTheDocument();
   });
+
+  it("skips polls until retryAfterSec elapses after a 429", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchProtocol = vi
+        .spyOn(apiClient, "fetchProtocol")
+        .mockRejectedValueOnce(
+          new apiClient.ApiClientError("RATE_LIMITED", "Too many requests", {
+            status: 429,
+            retryAfterSec: 5,
+          }),
+        )
+        .mockResolvedValue({
+          totalSupply: "500000000000",
+          totalBorrow: "125000000000",
+          utilizationBps: "2500",
+          ledger: 1234567,
+          fetchedAt: "2026-10-19T12:00:00.000Z",
+        });
+
+      const { unmount } = renderWithIntl(
+        <ProtocolStats initialMetrics={null} pollIntervalMs={1000} />,
+      );
+
+      await vi.advanceTimersByTimeAsync(0);
+      vitestExpect(fetchProtocol).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(4000);
+      vitestExpect(fetchProtocol).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(999);
+      vitestExpect(fetchProtocol).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      vitestExpect(fetchProtocol).toHaveBeenCalledTimes(2);
+
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
