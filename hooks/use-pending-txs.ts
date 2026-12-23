@@ -27,8 +27,9 @@ import {
   hasDuplicatePending,
   pendingTxStorageKey,
   type PendingTxEntry,
+  type PendingTxKind,
 } from "@/lib/pending-tx";
-import type { LendingAction, LendingTxStatus } from "@/lib/lending-client";
+import type { LendingTxStatus } from "@/lib/lending-client";
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
@@ -56,7 +57,7 @@ export type UsePendingTxsReturn = {
    * Returns true when there is already a live "pending" entry for the same
    * action + asset — used to disable the submit button.
    */
-  isDuplicate: (action: LendingAction, asset: string) => boolean;
+  isDuplicate: (action: PendingTxKind, asset: string) => boolean;
   /** Remove a single entry (e.g. after the user acknowledges a failed tx). */
   remove: (hash: string) => void;
 };
@@ -223,7 +224,7 @@ export function usePendingTxs({
   );
 
   const isDuplicate = useCallback(
-    (action: LendingAction, asset: string): boolean => {
+    (action: PendingTxKind, asset: string): boolean => {
       if (!address) return false;
       return hasDuplicatePending(network, address, action, asset);
     },

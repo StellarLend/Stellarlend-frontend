@@ -1,4 +1,5 @@
-import { TOKEN_SCALE, type LendingEvent } from "@/lib/events";
+import { type LendingEvent } from "@/lib/events";
+import { STROOP_DECIMALS, STROOP_SCALE } from "@/lib/units";
 
 export const CSV_HEADERS = [
   "timestamp",
@@ -20,8 +21,8 @@ export type EventsToCsvOptions = {
 export function formatCsvDecimalAmount(amount: bigint): string {
   const isNegative = amount < BigInt(0);
   const abs = isNegative ? -amount : amount;
-  const whole = abs / TOKEN_SCALE;
-  const fraction = (abs % TOKEN_SCALE).toString().padStart(7, "0").replace(/0+$/, "");
+  const whole = abs / STROOP_SCALE;
+  const fraction = (abs % STROOP_SCALE).toString().padStart(STROOP_DECIMALS, "0").replace(/0+$/, "");
   const sign = isNegative ? "-" : "";
   return fraction ? `${sign}${whole.toString()}.${fraction}` : `${sign}${whole.toString()}`;
 }

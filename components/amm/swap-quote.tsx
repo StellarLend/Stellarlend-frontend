@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useWallet } from "@/components/wallet";
+import { useTxCenter } from "@/components/tx-center";
 import {
   calculateEffectivePrice,
   minOutFromSlippage,
@@ -71,6 +72,7 @@ export default function SwapQuotePanel({
 }: SwapQuotePanelProps) {
   const t = useTranslations("amm");
   const { address } = useWallet();
+  const { track, addToast } = useTxCenter();
   const [snapshot, setSnapshot] = useState<PoolSnapshot | null>(initialSnapshot);
   const [direction, setDirection] = useState<Direction>("a_to_b");
   const [inputStr, setInputStr] = useState<string>("");
@@ -312,6 +314,12 @@ export default function SwapQuotePanel({
         quoteTimestamp: quoteTimestamp ?? Date.now(),
         feeBps,
       });
+      track({
+        hash,
+        action: "swap",
+        symbol: `${tokenInSymbol}→${tokenOutSymbol}`,
+        amount: amountIn.toString(),
+      });
       setSwapStatus("success");
       setSwapTxHash(hash);
       setInputStr("");
@@ -319,8 +327,18 @@ export default function SwapQuotePanel({
       await refreshSnapshot();
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
+      const message = contractErrorMessage(raw);
+      addToast({
+        action: "swap",
+        symbol: `${tokenInSymbol}→${tokenOutSymbol}`,
+        tx: {
+          status: "failed",
+          hash: null,
+          error: { name: "ContractError", code: 0, message, raw },
+        },
+      });
       setSwapStatus("error");
-      setSwapError(contractErrorMessage(raw));
+      setSwapError(message);
     }
   };
 

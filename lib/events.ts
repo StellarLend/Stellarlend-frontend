@@ -7,6 +7,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { formatRelativeTimeFromNow, formatTokenAmount } from "./format";
+import { STROOP_SCALE } from "./units";
 
 export { formatTokenAmount as formatLendingAmount };
 
@@ -14,7 +15,7 @@ export const EVENT_SCHEMA_VERSION = 1;
 export const DEFAULT_PAGE_SIZE = 50;
 // Testnet ledger closes ~every 5s, so 7 days is ~120,960 ledgers.
 export const DEFAULT_RETENTION_LEDGERS = 120_000;
-export const TOKEN_SCALE = BigInt(10_000_000);
+export const TOKEN_SCALE = STROOP_SCALE;
 
 export type LendingEventKind = "deposit" | "withdraw" | "borrow" | "repay";
 

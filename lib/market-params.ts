@@ -6,6 +6,7 @@ import {
 import { config } from "./config";
 import { MARKETS, type Market, type MarketIsolation, type MarketSources } from "./markets";
 import { simulateRead } from "./soroban-read";
+import { STROOP_SCALE } from "./units";
 
 export type OnChainAssetParams = {
   asset: string;
@@ -226,7 +227,7 @@ export function mergeMarketParams(
   const borrowCap = chainParams ? chainParams.borrowCap : BigInt(0);
   if (chainParams) sources.borrowCap = "chain";
 
-  const minBorrow = globalMinBorrow ?? BigInt(10_000_000); // 1.0 unit default
+  const minBorrow = globalMinBorrow ?? STROOP_SCALE; // 1.0 unit default
   if (globalMinBorrow !== null && globalMinBorrow !== undefined) {
     sources.minBorrow = "chain";
   }

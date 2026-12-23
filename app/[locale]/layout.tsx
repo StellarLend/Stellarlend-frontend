@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { locales } from "@/i18n/routing";
 import { QueryProvider } from "@/components/query-provider";
 import { WalletProvider } from "@/components/wallet";
+import { TxCenterProvider } from "@/components/tx-center";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { ErrorReporterInit } from "@/components/error-reporter-init";
@@ -50,12 +51,14 @@ export default async function LocaleLayout({
         <QueryProvider>
           <NextIntlClientProvider locale={locale} messages={messages}>
             <WalletProvider>
-              <ErrorReporterInit />
-              <Header />
-              <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-10">
-                {children}
-              </main>
-              <Footer />
+              <TxCenterProvider>
+                <ErrorReporterInit />
+                <Header />
+                <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-10">
+                  {children}
+                </main>
+                <Footer />
+              </TxCenterProvider>
             </WalletProvider>
           </NextIntlClientProvider>
         </QueryProvider>

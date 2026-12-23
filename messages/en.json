@@ -917,6 +917,19 @@
       "withdraw": "Withdraw",
       "borrow": "Borrow",
       "repay": "Repay"
+    },
+    "kinds": {
+      "deposit": "Supply",
+      "withdraw": "Withdraw",
+      "borrow": "Borrow",
+      "repay": "Repay",
+      "swap": "Swap",
+      "addLiquidity": "Add liquidity",
+      "removeLiquidity": "Remove liquidity",
+      "approveProposal": "Approve proposal",
+      "executeProposal": "Execute proposal",
+      "liquidate": "Liquidate",
+      "setPause": "Set pause"
     }
   },
   "liquidate": {

@@ -26,10 +26,20 @@ export const PRUNE_AGE_MS = 24 * 60 * 60 * 1_000; // 24 hours
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
+export type PendingTxKind =
+  | LendingAction
+  | "swap"
+  | "addLiquidity"
+  | "removeLiquidity"
+  | "approveProposal"
+  | "executeProposal"
+  | "liquidate"
+  | "setPause";
+
 export type PendingTxEntry = {
   /** Transaction hash returned by sendTransaction. */
   hash: string;
-  action: LendingAction;
+  action: PendingTxKind;
   /** Asset symbol (e.g. "XLM"). */
   asset: string;
   /** Raw amount in base units as a decimal string (bigint-serialisable). */
@@ -210,7 +220,7 @@ export function removePendingTx(
 export function hasDuplicatePending(
   network: string,
   address: string,
-  action: LendingAction,
+  action: PendingTxKind,
   asset: string,
   now = Date.now(),
 ): boolean {
