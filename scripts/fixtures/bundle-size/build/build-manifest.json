@@ -1,0 +1,8 @@
+{
+  "pages": {
+    "/[locale]/markets": ["static/chunks/shared.js"],
+    "/[locale]": ["static/chunks/home.js"]
+  },
+  "rootMainFiles": ["static/chunks/main.js"],
+  "polyfillFiles": ["static/chunks/polyfills.js"]
+}
