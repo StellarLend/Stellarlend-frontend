@@ -135,6 +135,7 @@ Reference: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#
 | `NEXT_PUBLIC_ORACLE_CONTRACT_ID` | Oracle Soroban contract |
 | `NEXT_PUBLIC_TOKEN_CONTRACT_ID` | Token Soroban contract |
 | `NEXT_PUBLIC_MULTISIG_CONTRACT_ID` | Optional multisig Soroban contract |
+| `NEXT_PUBLIC_VESTING_CONTRACT_ID` | Optional vesting Soroban contract |
 | `NEXT_PUBLIC_AMM_CONTRACT_ID` | Deployed AMM pool contract |
 | `NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID` | Token A Soroban contract used by the pool |
 | `NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID` | Token B Soroban contract used by the pool |
