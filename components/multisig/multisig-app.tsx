@@ -187,7 +187,7 @@ export function MultisigApp() {
           </div>
           <h2 className="text-xl font-bold">{t("notConfiguredTitle")}</h2>
           <p className="text-sm mut max-w-lg mx-auto">{t("notConfiguredDesc")}</p>
-          <div className="pt-2 text-xs font-mono text-gray-400 bg-[var(--bg)] p-3 rounded-lg border border-[var(--line)] text-left">
+          <div className="pt-2 text-xs font-mono text-gray-400 bg-[var(--bg)] p-3 rounded-lg border border-[var(--line)] text-left overflow-x-auto">
             <span>{"# .env.local"}</span>
             <br />
             <span>{"NEXT_PUBLIC_MULTISIG_CONTRACT_ID=CC4A6A46O2KQA7KEMOFK3TQ4YRSLCJ4ZP26SQWXIKNF4DTEX3BOL2HF6"}</span>
