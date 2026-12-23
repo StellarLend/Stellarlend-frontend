@@ -3,6 +3,7 @@ import {
   nativeToScVal,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { isContractId } from "@/lib/stellar-address";
 import { simulateRead as simulateReadEntry } from "@/lib/soroban-read";
 import type { TwapObservation } from "./twap";
 
@@ -24,6 +25,7 @@ export type PoolSnapshot = {
   maxImpactBps: ReadResult<number | "disabled">;
   minSwapIn: ReadResult<bigint>;
   minLiquidity: ReadResult<bigint>;
+  lockedLiquidity: ReadResult<bigint>;
   totalSupply: ReadResult<bigint>;
   accruedFees: ReadResult<[bigint, bigint]>;
   isFlashActive: ReadResult<boolean>;
@@ -35,12 +37,10 @@ export type PoolSnapshot = {
 const NETWORK_PASSPHRASE = config.networkPassphrase;
 export const MAX_IMPACT_SENTINEL = 4294967295; // u32::MAX (guard disabled)
 
-// Validates a Stellar StrKey contract address (starts with 'C', 56 uppercase alphanumeric chars)
+// Validates a Stellar StrKey contract address (C…, 56 chars, valid checksum).
+// Re-exported for backward compatibility; prefer isContractId from "@/lib/stellar-address".
 export function isValidContractAddress(address: string): boolean {
-  if (!address || typeof address !== "string") return false;
-  if (!/^C[A-Z0-9]{55}$/.test(address)) return false;
-  if (/^CA+$/.test(address)) return false;
-  return true;
+  return isContractId(address);
 }
 
 /**
@@ -103,6 +103,7 @@ export async function getPoolSnapshot(
     maxImpactRes,
     minSwapInRes,
     minLiquidityRes,
+    lockedLiquidityRes,
     totalSupplyRes,
     accruedFeesRes,
     isFlashActiveRes,
@@ -115,6 +116,7 @@ export async function getPoolSnapshot(
     read<number | bigint>(ammId, "get_max_impact_bps"),
     read<bigint>(ammId, "get_min_swap_in"),
     read<bigint>(ammId, "get_min_liquidity"),
+    read<bigint>(ammId, "get_locked_liquidity"),
     read<bigint>(ammId, "get_total_supply"),
     read<[unknown, unknown] | unknown[]>(ammId, "get_accrued_fees"),
     read<boolean>(ammId, "is_flash_active"),
@@ -191,6 +193,11 @@ export async function getPoolSnapshot(
     ? { ok: true, value: BigInt(minLiquidityRes.value) }
     : { ok: false, error: minLiquidityRes.reason?.message ?? "Failed to read min liquidity" };
 
+  // Permanently Locked Liquidity
+  const lockedLiquidity: ReadResult<bigint> = lockedLiquidityRes.status === "fulfilled"
+    ? { ok: true, value: BigInt(lockedLiquidityRes.value) }
+    : { ok: false, error: lockedLiquidityRes.reason?.message ?? "Failed to read locked liquidity" };
+
   // Total Supply
   const totalSupply: ReadResult<bigint> = totalSupplyRes.status === "fulfilled"
     ? { ok: true, value: BigInt(totalSupplyRes.value) }
@@ -243,6 +250,7 @@ export async function getPoolSnapshot(
     maxImpactBps,
     minSwapIn,
     minLiquidity,
+    lockedLiquidity,
     totalSupply,
     accruedFees: decodedAccruedFees,
     isFlashActive,

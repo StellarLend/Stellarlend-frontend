@@ -178,7 +178,7 @@ export function useWalletConnection({
     }
   }, [networkMismatch, networkPassphrase, expectedPassphrase]);
 
-  // Restore a Freighter session on mount if autoconnect is enabled.
+  // Restore the last wallet session on mount if autoconnect is enabled.
   useEffect(() => {
     let active = true;
     async function restoreSession() {
@@ -189,7 +189,23 @@ export function useWalletConnection({
       } catch {
         // ignore storage errors
       }
-      if (lastId && lastId !== "freighter") return;
+      if (lastId && lastId !== "freighter") {
+        try {
+          const storedAdapter = await getWalletAdapter(lastId);
+          if (!active || !storedAdapter) return;
+          const available = await storedAdapter.isAvailable();
+          if (!active || !available) return;
+          const addr = await storedAdapter.connect();
+          if (!active || !addr) return;
+          setAdapter(storedAdapter);
+          setActiveWalletId(storedAdapter.id);
+          setAddress(addr);
+          addressRef.current = addr;
+        } catch {
+          // Stored wallet not available or lookup failed, ignore gracefully
+        }
+        return;
+      }
       try {
         const api = await import("@stellar/freighter-api");
         const conn = await api.isConnected();

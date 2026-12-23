@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { getPublicRoutePaths } from '../lib/site';
 
 const VIEWPORTS: Array<{ width: number; height: number; label: string }> = [
   { width: 320, height: 800, label: '320' },
@@ -7,7 +8,7 @@ const VIEWPORTS: Array<{ width: number; height: number; label: string }> = [
   { width: 768, height: 1024, label: '768' },
 ];
 
-const ROUTES = ['/', '/markets', '/docs', '/es/markets'];
+const ROUTES = getPublicRoutePaths();
 
 async function getHorizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => {
@@ -40,7 +41,15 @@ test.describe('mobile navigation', () => {
     await page.goto('/');
 
     const brandLink = page.getByRole('link', { name: /Stellar/i }).first();
-    const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+    const menuButton = page.getByRole('button', { name: /^Menu$/i });
+
+    await brandLink.focus();
+    await page.keyboard.press('Tab');
+    await expect(menuButton).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+
+    const navigation = page.getByRole('navigation', { name: 'Mobile navigation' });
     const navigationLinks = [
       navigation.getByRole('link', { name: /^Markets$/i }),
       navigation.getByRole('link', { name: /^History$/i }),
@@ -51,7 +60,6 @@ test.describe('mobile navigation', () => {
       navigation.getByRole('link', { name: /^Docs$/i }),
     ];
 
-    await brandLink.focus();
     for (const link of navigationLinks) {
       await page.keyboard.press('Tab');
       await expect(link).toBeFocused();

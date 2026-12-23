@@ -16,14 +16,14 @@ import {
   getLiquidationParams,
   isPositionLiquidatable,
   previewLiquidation,
+  submitLiquidation,
   type BorrowerPosition,
   type LiquidationParams,
   type LiquidationPreview,
 } from "@/lib/liquidation";
+import { config, txExplorer } from "@/lib/config";
 import { getReferenceTime } from "@/lib/oracle";
 import { useOracleGuard } from "@/hooks/use-oracle-guard";
-import { executeLiquidation } from "@/lib/tx";
-import { txExplorer } from "@/lib/config";
 import { queryKeys } from "@/lib/query-keys";
 import { useWallet } from "@/components/wallet";
 
@@ -277,19 +277,29 @@ export default function LiquidatePanel() {
     setTxHash(null);
 
     try {
-      const result = await executeLiquidation({
-        liquidator: walletAddress,
-        borrower: submittedBorrower,
-        // Debt / collateral asset addresses fall back to empty string; the
-        // contract uses them to identify assets — callers with a configured
-        // market should supply the correct contract IDs. Kept as a minimal
-        // working default for the UI scaffold.
-        debtAsset: "",
-        collateralAsset: "",
-        amount: parsed.value,
-        contractId: "",
-      });
+      const debtAsset =
+        config.marketAssets.USDC ||
+        config.marketAssets.XLM ||
+        Object.values(config.marketAssets).find(Boolean) ||
+        "";
+      const collateralAsset =
+        config.marketAssets.XLM ||
+        config.marketAssets.USDC ||
+        Object.values(config.marketAssets).find(Boolean) ||
+        "";
+
+      const result = await submitLiquidation(
+        {
+          liquidator: walletAddress,
+          borrower: submittedBorrower,
+          debtAsset,
+          collateralAsset,
+          amount: parsed.value,
+        },
+        signTransaction,
+      );
       setTxHash(result.hash);
+      await positionQuery.refetch();
     } catch (err) {
       const decoded = decodeContractError(err);
       setSubmitError(decoded.message);
@@ -303,6 +313,8 @@ export default function LiquidatePanel() {
     position,
     repayInput,
     maxRepay,
+    signTransaction,
+    positionQuery,
     graceInProgress,
     oracleBlocked,
     t,
@@ -345,7 +357,7 @@ export default function LiquidatePanel() {
               setAddressError(null);
             }}
             placeholder={t("borrowerPlaceholder")}
-            className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
+            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
             aria-describedby={addressError ? "borrower-error" : undefined}
             aria-invalid={addressError ? "true" : undefined}
           />
@@ -425,7 +437,7 @@ export default function LiquidatePanel() {
               value={repayInput}
               onChange={handleRepayChange}
               placeholder={t("repayPlaceholder")}
-              className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
+              className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
               aria-describedby={amountError ? "repay-error" : undefined}
               aria-invalid={amountError ? "true" : undefined}
             />

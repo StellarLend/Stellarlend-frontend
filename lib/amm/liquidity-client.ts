@@ -11,6 +11,7 @@ import { config } from "@/lib/config";
 import { simulateRead } from "@/lib/soroban-read";
 import { calculateBurnAmounts, calculateMintShares } from "./liquidity-math";
 import { minOutFromSlippage } from "./quote";
+import { validateFirstDeposit } from "./validate";
 
 const NETWORK_PASSPHRASE = config.networkPassphrase;
 const POLL_INTERVAL_MS = 2_000;
@@ -19,6 +20,10 @@ export const QUOTE_STALE_MS = 30_000;
 export const MIN_SLIPPAGE_BPS = 1n; // 0.01%
 export const MAX_SLIPPAGE_BPS = 5_000n; // 50%
 export const DEFAULT_SLIPPAGE_BPS = 50n; // 0.5%
+
+// 20 minutes in seconds (ledger close time is unix timestamp)
+export const DEADLINE_WINDOW_SECONDS = 20 * 60;
+export const SLIPPAGE_STORAGE_KEY = "stellarlend:swap:slippage_bps";
 
 export type TokenState = {
   decimals: number;
@@ -44,6 +49,11 @@ export type PoolSnapshot = {
 export type LiquidityAction =
   | { kind: "add"; amountA: bigint; amountB: bigint }
   | { kind: "remove"; shares: bigint };
+
+export type LiquidityActionParams = {
+  slippageBps?: bigint;
+  deadline?: bigint;
+};
 
 type HorizonAccount = { balances?: Array<Record<string, unknown>> };
 
@@ -214,6 +224,17 @@ function validateAction(snapshot: PoolSnapshot, action: LiquidityAction): string
     if (action.amountB > snapshot.tokenB.balance) return "Insufficient Token B balance for this deposit.";
     const preview = calculateMintShares(snapshot.totalSupply, action.amountA, action.amountB, snapshot.reserveA, snapshot.reserveB);
     if (!preview.ok) return contractErrorMessage(preview.error);
+    const depositIssues = validateFirstDeposit({
+      totalSupply: snapshot.totalSupply,
+      amountA: action.amountA,
+      amountB: action.amountB,
+      reserveA: snapshot.reserveA,
+      reserveB: snapshot.reserveB,
+      minLiquidity: snapshot.minimumReserve,
+    });
+    if (depositIssues.includes("below_min_liquidity")) {
+      return "First deposit must mint more LP shares than the minimum liquidity.";
+    }
     return null;
   }
 
@@ -264,6 +285,7 @@ export function contractErrorMessage(message: string): string {
     ["ZeroReserve", 13, "The pool has an empty reserve and cannot calculate a share preview."],
     ["InvalidBurnAmount", 12, "Enter a positive amount of LP shares."],
     ["BurnExceedsSupply", 11, "The requested LP shares exceed the pool's total supply."],
+    ["DeadlineExpired", null, "The transaction deadline has passed. Please try again."],
   ];
   for (const [name, code, messageText] of readable) {
     if (message.includes(name) || (code !== null && new RegExp(`Error\\(Contract,\\s*#?${code}\\)`).test(message))) {
@@ -272,6 +294,118 @@ export function contractErrorMessage(message: string): string {
   }
   if (/user rejected|rejected the request|declined|cancelled|canceled/i.test(message)) return "Transaction cancelled in Freighter.";
   return message || "The transaction failed. Please try again.";
+}
+
+/**
+ * Builds arguments for swap_a_for_b or swap_b_for_a contract calls.
+ * The pool contract exposes separate methods for each direction with exactly 3 arguments.
+ */
+export function buildSwapArgs(
+  address: string,
+  amountIn: bigint,
+  minOut: bigint,
+  aForB: boolean,
+): { method: string; args: ReturnType<typeof nativeToScVal>[] } {
+  return {
+    method: aForB ? "swap_a_for_b" : "swap_b_for_a",
+    args: [
+      new Address(address).toScVal(),
+      nativeToScVal(amountIn, { type: "i128" }),
+      nativeToScVal(minOut, { type: "i128" }),
+    ],
+  };
+}
+
+/**
+ * Computes a deadline as ledger close time + window.
+ * Uses getLatestLedger from RPC to avoid browser clock skew.
+ */
+export async function computeDeadline(rpcServer: rpc.Server): Promise<bigint> {
+  const latest = await rpcServer.getLatestLedger();
+  // Ledger close time is in seconds since epoch
+  const closeTime = BigInt(latest.closeTime ?? Math.floor(Date.now() / 1000));
+  return closeTime + BigInt(DEADLINE_WINDOW_SECONDS);
+}
+
+/**
+ * Builds arguments for add_liquidity contract call.
+ * Contract signature: add_liquidity(caller, amount_a_desired, amount_b_desired, amount_a_min, amount_b_min, min_shares, deadline)
+ */
+export function buildAddLiquidityArgs(
+  address: string,
+  amountADesired: bigint,
+  amountBDesired: bigint,
+  amountAMin: bigint,
+  amountBMin: bigint,
+  minShares: bigint,
+  deadline: bigint,
+): { method: string; args: ReturnType<typeof nativeToScVal>[] } {
+  return {
+    method: "add_liquidity",
+    args: [
+      new Address(address).toScVal(),
+      nativeToScVal(amountADesired, { type: "i128" }),
+      nativeToScVal(amountBDesired, { type: "i128" }),
+      nativeToScVal(amountAMin, { type: "i128" }),
+      nativeToScVal(amountBMin, { type: "i128" }),
+      nativeToScVal(minShares, { type: "i128" }),
+      nativeToScVal(deadline, { type: "u64" }),
+    ],
+  };
+}
+
+/**
+ * Builds arguments for remove_liquidity contract call.
+ * Contract signature: remove_liquidity(caller, shares, amount_a_min, amount_b_min, deadline)
+ */
+export function buildRemoveLiquidityArgs(
+  address: string,
+  shares: bigint,
+  amountAMin: bigint,
+  amountBMin: bigint,
+  deadline: bigint,
+): { method: string; args: ReturnType<typeof nativeToScVal>[] } {
+  return {
+    method: "remove_liquidity",
+    args: [
+      new Address(address).toScVal(),
+      nativeToScVal(shares, { type: "i128" }),
+      nativeToScVal(amountAMin, { type: "i128" }),
+      nativeToScVal(amountBMin, { type: "i128" }),
+      nativeToScVal(deadline, { type: "u64" }),
+    ],
+  };
+}
+
+/**
+ * Reads the slippage tolerance from session storage (shared with swap panel).
+ */
+export function readSlippageBps(): bigint {
+  if (typeof window === "undefined") return DEFAULT_SLIPPAGE_BPS;
+  try {
+    const saved = window.sessionStorage.getItem(SLIPPAGE_STORAGE_KEY);
+    if (saved) {
+      const parsed = parseSlippageString(saved);
+      if (parsed !== null) return parsed;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return DEFAULT_SLIPPAGE_BPS;
+}
+
+/**
+ * Parses a slippage string (e.g., "0.5") to basis points (e.g., 50n).
+ * Returns null if invalid.
+ */
+export function parseSlippageString(str: string): bigint | null {
+  const trimmed = str.trim();
+  if (!trimmed) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
+  const [whole, frac = ""] = trimmed.split(".");
+  const bps = BigInt(whole) * 100n + BigInt(frac.padEnd(2, "0"));
+  if (bps < MIN_SLIPPAGE_BPS || bps > MAX_SLIPPAGE_BPS) return null;
+  return bps;
 }
 
 function ensureCorrectNetwork(network: string | undefined, passphrase: string | undefined): void {
@@ -321,6 +455,7 @@ export async function submitLiquidityAction(
   action: LiquidityAction,
   previousSnapshot: PoolSnapshot,
   confirmPreviewChange: (differencePercent: number) => boolean,
+  params: LiquidityActionParams = {},
 ): Promise<string> {
   requireConfiguration();
   const freighter = await import("@stellar/freighter-api");
@@ -334,15 +469,46 @@ export async function submitLiquidityAction(
   const validation = validateAction(current, action);
   if (validation) throw new Error(validation);
 
-  const args = action.kind === "add"
-    ? [
-        new Address(address).toScVal(),
-        nativeToScVal(action.amountA, { type: "i128" }),
-        nativeToScVal(action.amountB, { type: "i128" }),
-      ]
-    : [new Address(address).toScVal(), nativeToScVal(action.shares, { type: "i128" })];
-  const method = action.kind === "add" ? "add_liquidity" : "remove_liquidity";
-  return signSubmitAndPoll(address, method, args);
+  const rpcServer = server();
+  const deadline = params.deadline ?? (await computeDeadline(rpcServer));
+  const slippageBps = params.slippageBps ?? readSlippageBps();
+
+  if (action.kind === "add") {
+    // Calculate minimum amounts based on slippage tolerance
+    const amountAMin = (action.amountA * (10_000n - slippageBps)) / 10_000n;
+    const amountBMin = (action.amountB * (10_000n - slippageBps)) / 10_000n;
+    
+    // Calculate minimum shares from liquidity math
+    const preview = calculateMintShares(current.totalSupply, action.amountA, action.amountB, current.reserveA, current.reserveB);
+    if (!preview.ok) throw new Error(contractErrorMessage(preview.error));
+    const minShares = preview.value.shares;
+
+    const { method, args } = buildAddLiquidityArgs(
+      address,
+      action.amountA,
+      action.amountB,
+      amountAMin,
+      amountBMin,
+      minShares,
+      deadline,
+    );
+    return signSubmitAndPoll(address, method, args);
+  } else {
+    // Calculate minimum output amounts for removal based on slippage tolerance
+    const preview = calculateBurnAmounts(action.shares, current.totalSupply, current.reserveA, current.reserveB);
+    if (!preview.ok) throw new Error(contractErrorMessage(preview.error));
+    const amountAMin = (preview.value.amountA * (10_000n - slippageBps)) / 10_000n;
+    const amountBMin = (preview.value.amountB * (10_000n - slippageBps)) / 10_000n;
+
+    const { method, args } = buildRemoveLiquidityArgs(
+      address,
+      action.shares,
+      amountAMin,
+      amountBMin,
+      deadline,
+    );
+    return signSubmitAndPoll(address, method, args);
+  }
 }
 
 export type SwapParams = {
@@ -384,12 +550,7 @@ export async function submitSwap(
   }
 
   const minOut = minOutFromSlippage(effectiveAmountOut, slippageBps);
-  const args = [
-    new Address(address).toScVal(),
-    nativeToScVal(params.amountIn, { type: "i128" }),
-    nativeToScVal(minOut, { type: "i128" }),
-    nativeToScVal(params.aForB, { type: "bool" }),
-  ];
+  const { method, args } = buildSwapArgs(address, params.amountIn, minOut, params.aForB);
 
-  return signSubmitAndPoll(address, "swap", args);
+  return signSubmitAndPoll(address, method, args);
 }

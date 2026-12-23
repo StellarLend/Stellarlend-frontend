@@ -4,23 +4,27 @@ import {
   Operation,
   Account,
   Address,
-  StrKey,
   nativeToScVal,
-  scValToNative,
   xdr,
 } from '@stellar/stellar-sdk';
 import { signTransaction } from '@stellar/freighter-api';
-import { config, isValidContractAddress } from '../config';
+import { config } from '../config';
+import { isAccountId, isContractId } from '../stellar-address';
+import { isValidGAddress } from '../api/address';
 import { toBaseUnits } from '../amount';
 import { computeApprovalBindingHash, verifyAuthEntryBinding } from './binding';
-import { extractProposalIdFromEvent } from './reads';
-import { parseMultisigError, Proposal } from './types';
 import {
-  getRpcServer,
-  pollTransactionStatus as pollSharedTransactionStatus,
-} from '../rpc-tx';
+  extractProposalIdFromEvent,
+  getProposalSignerSetHash,
+  isSigner,
+} from './reads';
+import { parseMultisigError } from './types';
+import { getRpcServer, pollTransactionStatus } from '../rpc-tx';
 
-export { getRpcServer };
+export { isValidGAddress };
+
+export const MULTISIG_POLL_TIMEOUT_MS = 30_000;
+export const MULTISIG_POLL_INTERVAL_MS = 2_000;
 
 export type ProposalActionType = 'InvokeContract' | 'SetThreshold' | 'RotateSigners';
 
@@ -59,24 +63,14 @@ export interface CreateProposalResult {
 }
 
 /**
- * Validates whether a string is a valid Stellar G-address (Ed25519 public key).
- */
-export function isValidGAddress(address?: string | null): boolean {
-  if (!address || typeof address !== 'string') return false;
-  const trimmed = address.trim();
-  if (!/^G[A-Z0-9]{55}$/.test(trimmed)) return false;
-  try {
-    return StrKey.isValidEd25519PublicKey(trimmed);
-  } catch {
-    return false;
-  }
-}
-
-/**
+ * @deprecated Use isAccountId from "@/lib/stellar-address".
  * Validates whether a string is a valid Soroban Contract ID (C-address) or Stellar G-address.
+ * @deprecated Use isContractId / isAccountId from "@/lib/stellar-address".
  */
 export function isValidStellarAddress(address?: string | null): boolean {
-  return isValidContractAddress(address) || isValidGAddress(address);
+  if (!address || typeof address !== 'string') return false;
+  const trimmed = address.trim();
+  return isValidContractAddress(trimmed) || isValidGAddress(trimmed);
 }
 
 function toUtf8Bytes(str: string): Uint8Array {
@@ -137,7 +131,7 @@ export function buildProposalArgs(
   if (actionType === 'InvokeContract') {
     const p = params as InvokeContractParams;
     const contract = typeof p?.contract === 'string' ? p.contract.trim() : '';
-    if (!isValidContractAddress(contract)) {
+    if (!isContractId(contract)) {
       throw new Error(`Invalid contract address: "${p?.contract ?? ''}"`);
     }
     const functionName = typeof p?.functionName === 'string' ? p.functionName.trim() : '';
@@ -220,153 +214,6 @@ export interface ActionOptions {
   customRpcServer?: rpc.Server;
   simulatedAuthEntries?: any[]; // for testing
   knownSigners?: string[];
-}
-
-/**
- * Reads get_signers() from the multisig contract on-chain.
- */
-export async function getSigners(
-  contractId: string = config.multisigId || config.lendingId,
-  rpcServer: rpc.Server = getRpcServer()
-): Promise<string[]> {
-  if (!contractId) return [];
-  try {
-    const tx = new TransactionBuilder(
-      new Account('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', '0'),
-      {
-        fee: '100',
-        networkPassphrase: config.networkPassphrase || 'Test SDF Network ; September 2015',
-      }
-    )
-      .addOperation(
-        Operation.invokeContractFunction({
-          contract: contractId,
-          function: 'get_signers',
-          args: [],
-        })
-      )
-      .setTimeout(30)
-      .build();
-
-    const res = await rpcServer.simulateTransaction(tx);
-    if (rpc.Api.isSimulationSuccess(res) && res.result?.retval) {
-      const native = scValToNative(res.result.retval);
-      if (Array.isArray(native)) {
-        return native.map((s) => String(s));
-      }
-    }
-    return [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Reads get_proposal_signer_set_hash() from the multisig contract on-chain.
- */
-export async function getProposalSignerSetHash(
-  proposalId: number | bigint,
-  contractId: string = config.multisigId || config.lendingId,
-  rpcServer: rpc.Server = getRpcServer()
-): Promise<string | null> {
-  if (!contractId) return null;
-  try {
-    const tx = new TransactionBuilder(
-      new Account('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', '0'),
-      {
-        fee: '100',
-        networkPassphrase: config.networkPassphrase || 'Test SDF Network ; September 2015',
-      }
-    )
-      .addOperation(
-        Operation.invokeContractFunction({
-          contract: contractId,
-          function: 'get_proposal_signer_set_hash',
-          args: [nativeToScVal(BigInt(proposalId), { type: 'u64' })],
-        })
-      )
-      .setTimeout(30)
-      .build();
-
-    const res = await rpcServer.simulateTransaction(tx);
-    if (rpc.Api.isSimulationSuccess(res) && res.result?.retval) {
-      const native = scValToNative(res.result.retval);
-      if (Buffer.isBuffer(native) || native instanceof Uint8Array) {
-        return Buffer.from(native).toString('hex');
-      }
-      return String(native);
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Reads get_proposal() from the multisig contract on-chain.
- */
-export async function getProposal(
-  proposalId: number | bigint,
-  contractId: string = config.multisigId || config.lendingId,
-  rpcServer: rpc.Server = getRpcServer()
-): Promise<Proposal | null> {
-  if (!contractId) return null;
-  try {
-    const tx = new TransactionBuilder(
-      new Account('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', '0'),
-      {
-        fee: '100',
-        networkPassphrase: config.networkPassphrase || 'Test SDF Network ; September 2015',
-      }
-    )
-      .addOperation(
-        Operation.invokeContractFunction({
-          contract: contractId,
-          function: 'get_proposal',
-          args: [nativeToScVal(BigInt(proposalId), { type: 'u64' })],
-        })
-      )
-      .setTimeout(30)
-      .build();
-
-    const res = await rpcServer.simulateTransaction(tx);
-    if (rpc.Api.isSimulationSuccess(res) && res.result?.retval) {
-      const native = scValToNative(res.result.retval);
-      return native as Proposal;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Verifies whether an address is an active registered signer.
- */
-export async function isSigner(
-  address: string,
-  contractId: string = (config as any).multisigId || config.lendingId,
-  rpcServer: rpc.Server = getRpcServer()
-): Promise<boolean> {
-  const signers = await getSigners(contractId, rpcServer);
-  return signers.includes(address);
-}
-
-/**
- * Polls Soroban getTransaction until SUCCESS or FAILED with a timeout.
- */
-export async function pollTransactionStatus(
-  txHash: string,
-  rpcServer: rpc.Server = getRpcServer(),
-  timeoutMs: number = 30000,
-  pollIntervalMs: number = 2000
-): Promise<rpc.Api.GetTransactionResponse> {
-  return pollSharedTransactionStatus(txHash, {
-    server: rpcServer,
-    timeoutMs,
-    intervalMs: pollIntervalMs,
-    parseError: parseMultisigError,
-  });
 }
 
 /**
@@ -463,7 +310,12 @@ export async function executeMultisigWrite(
   }
 
   // 8. Poll confirmation
-  const txResponse = await pollTransactionStatus(sendRes.hash, rpcServer);
+  const txResponse = await pollTransactionStatus(sendRes.hash, {
+    server: rpcServer,
+    timeoutMs: MULTISIG_POLL_TIMEOUT_MS,
+    intervalMs: MULTISIG_POLL_INTERVAL_MS,
+    parseError: parseMultisigError,
+  });
 
   return { txHash: sendRes.hash, status: 'confirmed', txResponse };
 }

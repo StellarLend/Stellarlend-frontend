@@ -43,6 +43,49 @@ describe("ProtocolStats Component", () => {
     expect(screen.getByText("as of ledger 1234567")).toBeInTheDocument();
   });
 
+  it("uses serialized initialMetrics without an immediate fetch or demo badge", () => {
+    const fetchSpy = vi.spyOn(apiClient, "fetchProtocol").mockReturnValue(new Promise(() => {}));
+
+    renderWithIntl(
+      <ProtocolStats
+        initialMetrics={{
+          totalSupply: "500000000000",
+          totalBorrow: "125000000000",
+          utilizationBps: "2500",
+          ledger: 1234567,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("protocol-stats-live")).toBeInTheDocument();
+    expect(screen.getByText("50,000 XLM")).toBeInTheDocument();
+    expect(screen.getByText("25.00%")).toBeInTheDocument();
+    expect(screen.queryByTestId("demo-data-badge")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps live stats when a later poll fails after initialMetrics", async () => {
+    const fetchSpy = vi
+      .spyOn(apiClient, "fetchProtocol")
+      .mockRejectedValue(new apiClient.ApiClientError("INVALID_RESPONSE", "Malformed payload"));
+
+    renderWithIntl(
+      <ProtocolStats
+        initialMetrics={{
+          totalSupply: "500000000000",
+          totalBorrow: "125000000000",
+          utilizationBps: "2500",
+          ledger: 1234567,
+        }}
+        pollIntervalMs={10}
+      />,
+    );
+
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    expect(screen.getByTestId("protocol-stats-live")).toBeInTheDocument();
+    expect(screen.queryByTestId("demo-data-badge")).toBeNull();
+  });
+
   it("fetches and renders live stats from the validated API client", async () => {
     vi.spyOn(apiClient, "fetchProtocol").mockResolvedValue({
       totalSupply: "500000000000",
@@ -92,5 +135,46 @@ describe("ProtocolStats Component", () => {
     expect(fallbackSection).toBeInTheDocument();
     expect(screen.getByTestId("demo-data-badge")).toBeInTheDocument();
     expect(screen.getByText("Demo data")).toBeInTheDocument();
+  });
+
+  it("skips polls until retryAfterSec elapses after a 429", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchProtocol = vi
+        .spyOn(apiClient, "fetchProtocol")
+        .mockRejectedValueOnce(
+          new apiClient.ApiClientError("RATE_LIMITED", "Too many requests", {
+            status: 429,
+            retryAfterSec: 5,
+          }),
+        )
+        .mockResolvedValue({
+          totalSupply: "500000000000",
+          totalBorrow: "125000000000",
+          utilizationBps: "2500",
+          ledger: 1234567,
+          fetchedAt: "2026-10-19T12:00:00.000Z",
+        });
+
+      const { unmount } = renderWithIntl(
+        <ProtocolStats initialMetrics={null} pollIntervalMs={1000} />,
+      );
+
+      await vi.advanceTimersByTimeAsync(0);
+      vitestExpect(fetchProtocol).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(4000);
+      vitestExpect(fetchProtocol).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(999);
+      vitestExpect(fetchProtocol).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      vitestExpect(fetchProtocol).toHaveBeenCalledTimes(2);
+
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -2,14 +2,18 @@
   "nav": {
     "brand": "Stellar",
     "skipToContent": "Saltar al contenido",
+    "menu": "Menú",
     "markets": "Mercados",
     "history": "Historial",
     "docs": "Documentación",
     "github": "GitHub",
     "switchLocale": "EN",
+    "switchLocaleLabel": "English",
     "flashLoans": "Préstamos flash",
+    "bridge": "Puente",
     "governance": "Gobernanza",
     "amm": "AMM",
+    "vesting": "Vesting",
     "liquidate": "Liquidar"
   },
   "errors": {
@@ -172,6 +176,7 @@
       "loadingPosition": "Cargando posición on-chain…",
       "depositCapExceeded": "Este depósito superaría el límite de depósito del mercado.",
       "belowMinimumBorrow": "El préstamo solicitado está por debajo del monto mínimo.",
+      "isolationCeilingExceeded": "Este préstamo superaría el límite de deuda de aislamiento restante ({remaining} {symbol}).",
       "duplicatePending": "Ya hay una transacción pendiente para este activo. Espera a que se confirme antes de enviar otra."
     },
     "contract": "Contrato de préstamo",
@@ -208,6 +213,7 @@
       "demoSource": "Precio demo",
       "updatedAgo": "Actualizado {time}",
       "justNow": "hace un momento",
+      "clockSkew": "Desfase de reloj: la marca temporal del oráculo está adelantada respecto al libro mayor.",
       "staleWarning": "Precio obsoleto (>1h): los nuevos préstamos y liquidaciones fallarán.",
       "futureWarning": "Marca temporal futura: el contrato rechaza marcas temporales posteriores al cierre del libro mayor.",
       "bounds": "Límites",
@@ -330,8 +336,17 @@
       "healthFactor": "Factor de salud",
       "collateral": "Colateral",
       "debt": "Deuda",
+      "remainingPrincipal": "Principal restante",
+      "remainingInterest": "Interés restante",
+      "remainingInterestEst": "Interés restante (est.)",
       "warningLiquidation": "Atención: El factor de salud proyectado está cerca de la liquidación (< 1,2).",
       "dangerLiquidation": "Esta acción pondría tu posición por debajo del factor de salud mínimo (< 1,0) y arriesga la liquidación."
+    },
+    "debtBreakdown": {
+      "principal": "Principal",
+      "accruedInterest": "Interés acumulado (est.)",
+      "total": "Deuda total",
+      "max": "Máx"
     },
     "actions": "Acciones",
     "ltv": "LTV",
@@ -340,7 +355,14 @@
     "uncapped": "Sin límite",
     "demo": "demo",
     "chain": "en cadena",
-    "remainingCapacity": "Capacidad restante: {amount} {symbol}"
+    "remainingCapacity": "Capacidad restante: {amount} {symbol}",
+    "isolation": {
+      "badge": "Aislado",
+      "ceiling": "Techo de deuda",
+      "utilizationAria": "Utilización del techo de deuda aislado: {percent}%",
+      "usageText": "{percent}% usado ({debt} / {ceiling} {symbol})",
+      "remainingText": "Techo restante: {remaining} {symbol}"
+    }
   },
   "docs": {
     "title": "Documentación",
@@ -370,6 +392,7 @@
       "supplyApy": "APY suministro",
       "borrowApy": "APY préstamo",
       "minBorrow": "Préstamo mínimo",
+      "isolationCeiling": "Techo de aislamiento",
       "source": "Fuente",
       "uncapped": "Sin límite",
       "notSet": "—",
@@ -382,7 +405,7 @@
     },
     "architecture": {
       "title": "Arquitectura",
-      "body": "Frontend en Next.js 15 (App Router), Freighter para firmas, Horizon para saldos y Soroban RPC para llamadas de contrato. El estado de las posiciones en esta versión es un libro de demostración local; la invocación del contrato se configura mediante variables de entorno."
+      "body": "Frontend en Next.js 16 (App Router), Freighter y adaptadores de billetera para firmas, Horizon para saldos y Soroban RPC para llamadas de contrato. Con una billetera conectada en testnet y NEXT_PUBLIC_LENDING_CONTRACT_ID configurado, el mercado de XLM lee las posiciones y envía transacciones de depósito, préstamo, retiro y reembolso en cadena; sin billetera o sin configuración del contrato, la aplicación recurre a un libro de demostración local en el navegador."
     },
     "contracts": {
       "title": "Contratos desplegados (testnet)",
@@ -411,7 +434,9 @@
         "NEXT_PUBLIC_LENDING_CONTRACT_ID": "ID del contrato de préstamos StellarLend desplegado.",
         "NEXT_PUBLIC_ORACLE_CONTRACT_ID": "ID del contrato de oráculo para precios de activos.",
         "NEXT_PUBLIC_TOKEN_CONTRACT_ID": "ID del contrato de token por defecto.",
+        "NEXT_PUBLIC_BRIDGE_CONTRACT_ID": "ID opcional del contrato puente para estado de solo lectura.",
         "NEXT_PUBLIC_MULTISIG_CONTRACT_ID": "ID del contrato multifirma para operaciones de tesorería.",
+        "NEXT_PUBLIC_VESTING_CONTRACT_ID": "ID del contrato de vesting para calendarios y reclamos de tokens.",
         "NEXT_PUBLIC_AMM_CONTRACT_ID": "ID del contrato del pool de liquidez AMM.",
         "NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID": "ID del contrato para el token A del pool AMM.",
         "NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID": "ID del contrato para el token B del pool AMM.",
@@ -426,6 +451,7 @@
         "NEXT_PUBLIC_SITE_URL": "URL pública del sitio para metadatos y Open Graph.",
         "NEXT_PUBLIC_CSP_REPORT_URI": "URL de endpoint para reportes de violaciones de CSP.",
         "NEXT_PUBLIC_ERROR_ENDPOINT": "URL del endpoint para reportes de errores del cliente.",
+        "NEXT_PUBLIC_ERROR_SAMPLE_RATE": "Tasa de muestreo para reportes de errores del cliente (0 a 1).",
         "NEXT_PUBLIC_ORACLE_MAX_AGE_SECONDS": "Edad máxima aceptable en segundos para los precios del oráculo.",
         "NEXT_PUBLIC_USDC_ISSUER": "Emisor personalizado para USDC en testnet.",
         "NEXT_PUBLIC_EURC_ISSUER": "Emisor personalizado para EURC en testnet.",
@@ -552,6 +578,7 @@
     "statusUpdated": "Estado del protocolo actualizado con éxito.",
     "timelineTitle": "Cronología de auditoría de emergencias y roles",
     "timelineSubtitle": "Registro histórico de modificaciones de pausa, transiciones de emergencia y asignaciones de roles.",
+    "filterLabel": "Filtro:",
     "filterAll": "Todas las acciones",
     "loadMore": "Cargar más",
     "loading": "Cargando eventos de auditoría...",
@@ -568,6 +595,14 @@
     "title": "Historial de transacciones",
     "subtitle": "Consulta tus depósitos, retiros, préstamos y pagos registrados en la cadena.",
     "retentionNotice": "Mostrando eventos de la ventana de retención de RPC (aproximadamente los últimos 7 días).",
+    "cacheNotice": "El evento más antiguo está guardado en este navegador en el ledger local {ledger}. Los datos de RPC están disponibles desde el ledger {rpcLedger}.",
+    "cacheRpcLedgerUnknown": "el límite retenido de RPC",
+    "clearCache": "Borrar caché del historial",
+    "addressLabel": "Ver historial de dirección (solo lectura)",
+    "addressPlaceholder": "G...",
+    "invalidAddress": "Introduce una dirección G de Stellar válida.",
+    "viewingReadOnly": "Viendo {address} (solo lectura)",
+    "backToWallet": "Volver a mi billetera",
     "notConnectedTitle": "Conecta tu billetera para ver el historial",
     "notConnectedSubtitle": "Por favor conecta tu billetera Stellar para ver tu historial de transacciones en la cadena.",
     "connectWallet": "Conectar billetera",
@@ -635,6 +670,34 @@
       "liquidate": "Liquidar"
     }
   },
+  "bridge": {
+    "heading": "Estado del Puente",
+    "notConfigured": "El contrato puente no está configurado. Define NEXT_PUBLIC_BRIDGE_CONTRACT_ID para ver el estado en cadena.",
+    "contract": "Contrato:",
+    "unavailable": "no disponible",
+    "notSet": "No definido",
+    "tokens": "{amount} tokens",
+    "noTokensConfigured": "No hay contratos de activos configurados.",
+    "underQuorum": {
+      "title": "Bajo quórum",
+      "description": "Solo hay {active} validadores activos disponibles, por debajo del umbral efectivo de {threshold}."
+    },
+    "cards": {
+      "quorum": "Validadores y Quórum",
+      "windows": "Ventanas de Tasa",
+      "roles": "Roles",
+      "escrowed": "Saldos en Custodia"
+    },
+    "fields": {
+      "activeValidators": "Validadores activos",
+      "effectiveThreshold": "Umbral efectivo",
+      "epoch": "Época actual",
+      "inboundWindowRemaining": "Ventana entrante restante",
+      "outboundWindowRemaining": "Ventana saliente restante",
+      "admin": "Administrador",
+      "guardian": "Guardián"
+    }
+  },
   "governance": {
     "metaTitle": "Gobernanza - StellarLend",
     "heading": "Gobernanza y configuración de riesgos",
@@ -680,6 +743,55 @@
       "increase": "aumento",
       "decrease": "disminución",
       "unknown": "desconocido"
+    },
+    "upgrades": {
+      "title": "Actualizaciones",
+      "currentVersion": "Versión actual",
+      "currentWasmHash": "Hash WASM actual",
+      "requiredApprovals": "Aprobaciones requeridas",
+      "approvers": "Aprobadores",
+      "minDelay": "Retraso mínimo de actualización",
+      "minDelayValue": "{ledgers} ledgers (~{time})",
+      "minDelayDescription": "Las actualizaciones aprobadas deben esperar al menos {ledgers} ledgers (~{time}) antes de ejecutarse para que los usuarios puedan revisar el cambio.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "proposalsTitle": "Propuestas de actualización",
+      "noProposals": "No se encontraron propuestas de actualización.",
+      "proposalId": "Propuesta #{id}",
+      "approvalsProgress": "{count}/{required} aprobaciones",
+      "approve": "Aprobar",
+      "approving": "Aprobando...",
+      "alreadyApproved": "Aprobado",
+      "approveSuccess": "Aprobación enviada ({hash}).",
+      "approveError": "Error al aprobar la actualización: {error}",
+      "status": {
+        "pending": "Pendiente",
+        "approved": "Aprobado",
+        "executed": "Ejecutado",
+        "cancelled": "Cancelado",
+        "expired": "Expirado",
+        "unknown": "Desconocido"
+      }
+    },
+    "propose": {
+      "title": "Proponer cambio",
+      "subtitle": "Redacta un cambio de parámetros de riesgo como propuesta multifirma con validación de límites y vista previa decodificada.",
+      "setterLabel": "Método setter",
+      "valueLabel": "Nuevo valor",
+      "invalidJson": "Los parámetros de tasa deben ser un objeto JSON válido.",
+      "diffTitle": "Diferencia antes / después",
+      "noChanges": "Sin cambios respecto al estado actual.",
+      "previewTitle": "Vista previa del payload decodificado",
+      "methodLabel": "Método",
+      "previewUnavailable": "Vista previa no disponible.",
+      "readOnlyBadge": "Vista previa de solo lectura",
+      "checkingSigner": "Comprobando estado de firmante...",
+      "nonSignerNotice": "Solo los firmantes multifirma registrados pueden enviar propuestas.",
+      "submit": "Enviar propuesta",
+      "submitting": "Enviando...",
+      "submitted": "Propuesta enviada al contrato multifirma.",
+      "viewProposal": "Ver propuesta #{id}",
+      "viewMultisig": "Ver propuestas multifirma"
     }
   },
   "amm": {
@@ -703,6 +815,8 @@
     "spotPriceBA": "Precio Spot (B → A)",
     "feeRate": "Tasa de comisión",
     "impactGuard": "Protección contra impacto",
+    "lockedLiquidity": "Liquidez bloqueada",
+    "lockedLiquidityTooltip": "La liquidez bloqueada nunca puede retirarse.",
     "minLiquidityFloor": "Piso de liquidez mínima",
     "totalLpSupply": "Suministro total de LP",
     "accruedFeesA": "Comisiones acumuladas (Token A)",
@@ -740,9 +854,14 @@
     "poolShareAfterDeposit": "Tu participación en la piscina tras el depósito",
     "tokenAExcess": "Exceso de Token A depositado",
     "tokenBExcess": "Exceso de Token B depositado",
+    "minTokenAReceived": "Mín. Token A recibido ({slippage}% deslizamiento)",
+    "minTokenBReceived": "Mín. Token B recibido ({slippage}% deslizamiento)",
+    "minLpSharesMinted": "Mín. participaciones LP acuñadas",
     "lpSharesToBurn": "Participaciones LP para quemar",
     "tokenAReturned": "Token A devuelto",
     "tokenBReturned": "Token B devuelto",
+    "minTokenAReturned": "Mín. Token A devuelto ({slippage}% deslizamiento)",
+    "minTokenBReturned": "Mín. Token B devuelto ({slippage}% deslizamiento)",
     "lpBalanceLower": "Tu balance de LP es menor que las participaciones solicitadas.",
     "minimumFloorWarning": "Este retiro dejaría la reserva de la piscina por debajo del piso de liquidez mínima.",
     "txPending": "Transacción pendiente…",
@@ -788,7 +907,16 @@
     "swapConfirmed": "¡Swap confirmado!",
     "viewTx": "Ver transacción: {hash}",
     "swapFailed": "El swap falló:",
-    "autoRefreshed": "Reservas de cotización actualizadas al enfocar • Hora de captura: {time}"
+    "autoRefreshed": "Reservas de cotización actualizadas al enfocar • Hora de captura: {time}",
+    "guards": {
+      "below_min_swap_in": "La cantidad de entrada está por debajo del mínimo de intercambio de la piscina.",
+      "zero_output": "La cantidad de salida se redondea a cero; el swap no puede continuar.",
+      "impact_exceeds_guard": "El impacto en el precio supera el umbral de seguridad de la piscina.",
+      "below_min_liquidity": "El swap dejaría la reserva de la piscina por debajo de su piso de liquidez mínima."
+    },
+    "depositGuards": {
+      "below_min_liquidity": "El primer depósito debe acuñar más participaciones LP que la liquidez mínima."
+    }
   },
   "portfolioRisk": {
     "title": "Riesgo de portafolio",
@@ -856,43 +984,51 @@
       "description": "Suministra y pide prestado activos en Stellar con StellarLend, un protocolo de préstamos impulsado por Soroban (testnet)."
     },
     "markets": {
-      "title": "Mercados - StellarLend",
+      "title": "Mercados",
       "description": "Explora los mercados de StellarLend: suministra activos para ganar rendimiento o pide prestado con garantías en la testnet de Stellar."
     },
     "amm": {
-      "title": "Pool AMM, intercambio y liquidez - StellarLend",
+      "title": "Pool AMM, intercambio y liquidez",
       "description": "Consulta el pool AMM de StellarLend, obtén cotizaciones de intercambio y gestiona tu liquidez en Stellar."
     },
     "docs": {
-      "title": "Documentación - StellarLend",
+      "title": "Documentación",
       "description": "Aprende cómo funciona StellarLend: mercados, préstamos, préstamos flash y gobernanza en la testnet de Stellar."
     },
     "flashLoans": {
-      "title": "Préstamos flash - StellarLend",
+      "title": "Préstamos flash",
       "description": "Pide prestado y devuelve el importe en una sola transacción con los préstamos flash de StellarLend en Soroban."
     },
     "history": {
-      "title": "Historial - StellarLend",
+      "title": "Historial",
       "description": "Revisa tus transacciones de suministro, préstamo, retirada y pago registradas en la cadena por StellarLend."
     },
     "multisig": {
-      "title": "Gobernanza multifirma - StellarLend",
+      "title": "Gobernanza multifirma",
       "description": "Gestión de firmantes y ejecución de propuestas del contrato multifirma de StellarLend."
     },
+    "vesting": {
+      "title": "Vesting de tokens - StellarLend",
+      "description": "Consulta tus asignaciones de vesting, montos consolidados y envía reclamos totales o parciales."
+    },
     "multisigProposal": {
-      "title": "Propuesta multifirma - StellarLend",
+      "title": "Propuesta multifirma",
       "description": "Revisa y firma propuestas de gobernanza multifirma con la cartera Freighter."
     },
     "governance": {
-      "title": "Gobernanza - StellarLend",
+      "title": "Gobernanza",
       "description": "Consulta el estado de gobernanza de StellarLend, la configuración de riesgos y el registro de auditoría en la cadena."
     },
+    "bridge": {
+      "title": "Estado del Puente - StellarLend",
+      "description": "Estado de salud del puente de solo lectura con validadores activos, umbral de quórum, época, ventanas de tasa, roles y saldos en custodia."
+    },
     "adminEmergency": {
-      "title": "Administración de emergencia - StellarLend",
+      "title": "Administración de emergencia",
       "description": "Controles de emergencia y pausas granulares para el protocolo StellarLend."
     },
     "liquidate": {
-      "title": "Liquidar - StellarLend",
+      "title": "Liquidar",
       "description": "Repaga la deuda de un prestatario subcolateralizado y reclama colateral con descuento en StellarLend."
     }
   },
@@ -909,6 +1045,19 @@
       "withdraw": "Retirada",
       "borrow": "Préstamo",
       "repay": "Pago"
+    },
+    "kinds": {
+      "deposit": "Depósito",
+      "withdraw": "Retirada",
+      "borrow": "Préstamo",
+      "repay": "Pago",
+      "swap": "Intercambio",
+      "addLiquidity": "Añadir liquidez",
+      "removeLiquidity": "Retirar liquidez",
+      "approveProposal": "Aprobar propuesta",
+      "executeProposal": "Ejecutar propuesta",
+      "liquidate": "Liquidar",
+      "setPause": "Cambiar pausa"
     }
   },
   "multisig": {
@@ -1040,6 +1189,84 @@
     "newQuorumThreshold": "Nuevo Umbral de Quórum (u32 ≥ 1)",
     "newSignerAddresses": "Nuevas Direcciones de Firmantes (una dirección G por línea)",
     "submitProposal": "Enviar Propuesta con Freighter",
-    "submitting": "Enviando..."
+    "submitting": "Enviando...",
+    "actions": {
+      "status": {
+        "simulating": "Simulando la transacción y verificando la vinculación al dominio...",
+        "approved": "¡Aprobación de la propuesta confirmada en Stellar!",
+        "executing": "Ejecutando la propuesta en Soroban...",
+        "executed": "¡Propuesta ejecutada correctamente!",
+        "cancelling": "Cancelando la propuesta en Soroban...",
+        "cancelled": "Propuesta cancelada.",
+        "batchSubmitting": "Enviando la ejecución atómica por lotes a Soroban...",
+        "batchExecuted": "¡Lote de {count, plural, =1 {1 propuesta} other {# propuestas}} ejecutado atómicamente con éxito!"
+      },
+      "titles": {
+        "approve": "Aprobar propuesta",
+        "execute": "Ejecutar propuesta",
+        "cancel": "Cancelar propuesta",
+        "quorumRequired": "La propuesta debe alcanzar el quórum antes de ejecutarse",
+        "alreadyApproved": "La billetera conectada ya aprobó esta propuesta",
+        "refresh": "Actualizar el estado en cadena"
+      },
+      "errors": {
+        "invalidParameters": "Parámetros de propuesta no válidos.",
+        "batchLimit": "Tamaño de lote excedido: máximo 32 propuestas por ejecución por lotes."
+      }
+    },
+    "templates": {
+      "InvokeContract": {
+        "description": "Llama a una función de un contrato Soroban de destino con argumentos tipados."
+      },
+      "SetThreshold": {
+        "description": "Cambia el número de aprobaciones de firmantes necesarias para el quórum."
+      },
+      "RotateSigners": {
+        "description": "Reemplaza el conjunto de firmantes multifirma activo por una nueva lista de direcciones G."
+      }
+    },
+    "argTypes": {
+      "address": "Dirección (G.../C...)",
+      "amount": "Cantidad (unidades base i128)",
+      "bool": "booleano",
+      "symbol": "Símbolo",
+      "string": "Cadena de texto"
+    }
+  },
+  "vesting": {
+    "title": "Vesting de tokens",
+    "subtitle": "Consulta tus asignaciones de vesting, montos exactos consolidados y envía reclamos totales o parciales.",
+    "notConfiguredTitle": "Contrato de vesting no configurado",
+    "notConfiguredBody": "Configura NEXT_PUBLIC_VESTING_CONTRACT_ID en tu entorno para cargar tus asignaciones de vesting y habilitar reclamos.",
+    "connectPrompt": "Conecta tu billetera Stellar para consultar tus asignaciones de vesting y reclamar tokens disponibles.",
+    "connectButton": "Conectar billetera",
+    "loading": "Cargando asignaciones de vesting...",
+    "loadError": "No se pudo cargar el estado de vesting.",
+    "pausedBanner": "El contrato de vesting está pausado actualmente. Los reclamos totales y parciales están deshabilitados temporalmente.",
+    "mismatchWarning": "El total consolidado calculado difiere del valor vested_at en cadena.",
+    "totalVested": "Total Consolidado",
+    "claimableTotal": "Total Reclamable",
+    "pausedDuration": "Pausado (segs)",
+    "claimSectionTitle": "Reclamar Tokens Consolidados",
+    "claimAllButton": "Reclamar Todo",
+    "partialAmountLabel": "Monto de Reclamo Parcial",
+    "partialAmountPlaceholder": "Ingresa un monto entero",
+    "claimPartialButton": "Reclamar Parcial",
+    "partialInvalid": "Ingresa un monto positivo válido.",
+    "partialExceeds": "El monto del reclamo parcial excede tu saldo reclamable.",
+    "claimError": "No se pudo enviar la transacción de reclamo.",
+    "claimSuccess": "Reclamo enviado: {hash}",
+    "grantsTitle": "Tus Asignaciones",
+    "noGrants": "No se encontraron asignaciones de vesting para esta billetera.",
+    "scheduleLinear": "Lineal",
+    "scheduleMilestone": "Por hitos",
+    "statusActive": "Activa",
+    "statusRevoked": "Revocada",
+    "progressLabel": "{percent}% consolidado",
+    "grantTotal": "Total",
+    "grantVested": "Consolidado",
+    "grantClaimed": "Reclamado",
+    "grantClaimable": "Reclamable",
+    "grantStart": "Inicio"
   }
 }
