@@ -1,11 +1,13 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import enMessages from "@/messages/en.json";
+import esMessages from "@/messages/es.json";
 import { Proposal, ProposalStatus } from "@/lib/multisig/types";
-import { getProposalDetail } from "@/lib/multisig/reads";
+import { getProposalDetail, isSigner } from "@/lib/multisig/reads";
 import { getStatusDisplay } from "@/lib/multisig/status";
 import { verifyAuthEntryBinding } from "@/lib/multisig/binding";
-import { isSigner } from "@/lib/multisig/actions";
 import { ProposalDetail } from "../proposal-detail";
 
 const wallet = vi.hoisted(() => ({
@@ -25,15 +27,27 @@ vi.mock("@/components/wallet", () => ({
 
 vi.mock("@/lib/multisig/reads", () => ({
   getProposalDetail: vi.fn(),
+  isSigner: vi.fn(),
 }));
 
 vi.mock("@/lib/multisig/actions", () => ({
-  isSigner: vi.fn(),
   approveProposal: vi.fn(),
   executeProposal: vi.fn(),
   batchExecuteProposals: vi.fn(),
   cancelProposal: vi.fn(),
 }));
+
+// Locale provider is required for next-intl messages and navigation links.
+function render(ui: React.ReactElement, locale: "en" | "es" = "en") {
+  return rtlRender(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "es" ? esMessages : enMessages}
+    >
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
 
 const baseProposal: Proposal = {
   id: 7,
@@ -137,6 +151,22 @@ describe("ProposalDetail", () => {
       expect(screen.getByTestId("btn-execute")).toBeDisabled();
       expect(screen.getByTestId("btn-cancel")).toBeDisabled();
     });
+  });
+
+  it("keeps the /es prefix on the back link in Spanish", async () => {
+    const { unmount } = render(<ProposalDetail id={7} />, "es");
+
+    const backLink = await screen.findByRole("link", {
+      name: esMessages.multisig.backToProposals,
+    });
+    expect(backLink).toHaveAttribute("href", "/es/multisig");
+    unmount();
+
+    render(<ProposalDetail id={7} />, "en");
+    const enBackLink = await screen.findByRole("link", {
+      name: enMessages.multisig.backToProposals,
+    });
+    expect(enBackLink).toHaveAttribute("href", "/multisig");
   });
 
   it("shows a status override badge when the helper reports an effective status", async () => {

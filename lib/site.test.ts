@@ -30,6 +30,21 @@ describe("site metadata URLs", () => {
     });
   });
 
+  it("includes English and Spanish bridge URLs with hreflang alternates", () => {
+    const entries = getSitemapEntries("https://example.com/");
+    const englishBridge = entries.find((entry) => entry.url === "https://example.com/bridge");
+    const spanishBridge = entries.find((entry) => entry.url === "https://example.com/es/bridge");
+
+    expect(englishBridge?.alternates.languages).toEqual({
+      en: "https://example.com/bridge",
+      es: "https://example.com/es/bridge",
+    });
+    expect(spanishBridge?.alternates.languages).toEqual({
+      en: "https://example.com/bridge",
+      es: "https://example.com/es/bridge",
+    });
+  });
+
   it("excludes admin and API routes", () => {
     const urls = getSitemapEntries().map((entry) => entry.url);
 

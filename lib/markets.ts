@@ -11,6 +11,12 @@ export type MarketSources = {
   minBorrow: ParamSource;
   totalSupply: ParamSource;
   totalBorrow: ParamSource;
+  isolation?: ParamSource;
+};
+
+export type MarketIsolation = {
+  ceiling: bigint;
+  debt: bigint;
 };
 
 export type AssetIdentity =
@@ -53,6 +59,8 @@ export type Market = {
   depositCapRemaining?: bigint | null;
   /** Minimum borrow amount in base units */
   minBorrow?: bigint;
+  /** On-chain isolation-mode debt ceiling and current isolated debt (undefined if not isolated) */
+  isolation?: MarketIsolation;
   /** Provenance of individual market parameter fields */
   sources?: MarketSources;
 };

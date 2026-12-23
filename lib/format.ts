@@ -35,7 +35,8 @@ export function formatTokenDisplay(
   amount: bigint,
   decimals = 7,
   symbol?: string,
-  maxFractionDigits = 2
+  maxFractionDigits = 2,
+  locale?: string
 ): string {
   const isNegative = amount < 0n;
   const absAmount = isNegative ? -amount : amount;
@@ -44,8 +45,18 @@ export function formatTokenDisplay(
   const integerPart = absAmount / divisor;
   const fractionalPart = absAmount % divisor;
 
-  // Format integer part with comma thousands separators
-  const intStr = integerPart.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const intStr = locale
+    ? new Intl.NumberFormat(locale, {
+        maximumFractionDigits: 0,
+        useGrouping: true,
+      }).format(integerPart)
+    : integerPart.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+  const decimalSeparator = locale
+    ? (new Intl.NumberFormat(locale)
+        .formatToParts(1.1)
+        .find((part) => part.type === "decimal")?.value ?? ".")
+    : ".";
 
   let result = intStr;
 
@@ -53,7 +64,7 @@ export function formatTokenDisplay(
     const fullFractionStr = fractionalPart.toString().padStart(decimals, "0");
     const roundedFraction = fullFractionStr.slice(0, maxFractionDigits).replace(/0+$/, "");
     if (roundedFraction.length > 0) {
-      result += `.${roundedFraction}`;
+      result += `${decimalSeparator}${roundedFraction}`;
     }
   }
 
@@ -111,6 +122,35 @@ export function formatTokenAmount(raw: bigint, decimals = 7, locale = "en"): str
     .formatToParts(1.1)
     .find((part) => part.type === "decimal")?.value ?? ".";
   return `${negative ? "-" : ""}${whole}${fraction ? `${decimalSeparator}${fraction}` : ""}`;
+}
+
+/** Formats a time offset in seconds relative to now with locale-aware units. */
+export function formatRelativeTimeFromNow(secondsFromNow: number, locale = "en"): string {
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const offset = Math.trunc(secondsFromNow);
+  const absoluteOffset = Math.abs(offset);
+
+  if (absoluteOffset < 60) {
+    return rtf.format(offset, "second");
+  }
+  const minutes = Math.trunc(absoluteOffset / 60);
+  if (minutes < 60) {
+    return rtf.format(Math.sign(offset) * minutes, "minute");
+  }
+  const hours = Math.trunc(minutes / 60);
+  if (hours < 24) {
+    return rtf.format(Math.sign(offset) * hours, "hour");
+  }
+  const days = Math.trunc(hours / 24);
+  if (days < 30) {
+    return rtf.format(Math.sign(offset) * days, "day");
+  }
+  const months = Math.trunc(days / 30);
+  if (months < 12) {
+    return rtf.format(Math.sign(offset) * months, "month");
+  }
+  const years = Math.trunc(days / 365);
+  return rtf.format(Math.sign(offset) * years, "year");
 }
 
 /** Shortens an address, e.g. GABCDE...WXYZ. */

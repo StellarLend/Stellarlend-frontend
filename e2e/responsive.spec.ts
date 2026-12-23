@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { getPublicRoutePaths } from '../lib/site';
 
 const VIEWPORTS: Array<{ width: number; height: number; label: string }> = [
   { width: 320, height: 800, label: '320' },
@@ -7,7 +8,7 @@ const VIEWPORTS: Array<{ width: number; height: number; label: string }> = [
   { width: 768, height: 1024, label: '768' },
 ];
 
-const ROUTES = ['/', '/markets', '/docs', '/es/markets'];
+const ROUTES = getPublicRoutePaths();
 
 async function getHorizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => {

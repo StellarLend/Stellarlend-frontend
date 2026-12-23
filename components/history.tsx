@@ -12,6 +12,8 @@ import {
   type LendingEventKind,
 } from "@/lib/events";
 import { downloadHistoryCsv } from "@/lib/history-export";
+import { historyCache } from "@/lib/history-cache";
+import { config } from "@/lib/config";
 import { RelativeTime } from "@/components/ui/relative-time";
 import { useNow } from "@/hooks/use-now";
 
@@ -172,8 +174,21 @@ export default function History() {
   const [cursor, setCursor] = useState<string>("");
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cacheOldestLedger, setCacheOldestLedger] = useState<number | null>(null);
+  const [rpcOldestLedger, setRpcOldestLedger] = useState<number | null>(null);
+  const [cacheNoticeVisible, setCacheNoticeVisible] = useState(false);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const loadGenerationRef = useRef(0);
+
+  const cacheKey = useMemo(
+    () => ({
+      networkPassphrase: config.networkPassphrase,
+      contractId: config.lendingId,
+      address: address ?? "",
+    }),
+    [address]
+  );
 
   const cancelLoadAll = useCallback(() => {
     if (abortControllerRef.current) {
@@ -186,6 +201,7 @@ export default function History() {
   const loadEvents = useCallback(
     async (nextCursor?: string) => {
       if (!address) return;
+      const generation = ++loadGenerationRef.current;
       setError(null);
       if (nextCursor) {
         setLoadingMore(true);
@@ -194,28 +210,93 @@ export default function History() {
       }
 
       try {
+        let startLedger: number | undefined;
+        if (!nextCursor) {
+          try {
+            const cached = await historyCache.load(cacheKey);
+            if (generation !== loadGenerationRef.current) return;
+            if (cached.events.length > 0) {
+              setEvents((current) => mergeAndSortEvents(cached.events, current));
+              setCacheNoticeVisible(true);
+              const oldest = cached.events.reduce(
+                (minimum, event) =>
+                  event.ledger > 0 && (minimum === null || event.ledger < minimum)
+                    ? event.ledger
+                    : minimum,
+                null as number | null
+              );
+              setCacheOldestLedger(oldest);
+            }
+            if (cached.highestLedger !== undefined) {
+              startLedger = cached.highestLedger + 1;
+            }
+            setRpcOldestLedger(
+              cached.oldestRpcLedger ?? null
+            );
+          } catch {
+            // IndexedDB failures fall back to RPC-only.
+          }
+        }
+
         const page = await getLendingEvents({
           user: address,
           cursor: nextCursor,
+          startLedger,
         });
+        if (generation !== loadGenerationRef.current) return;
 
         setEvents((current) => mergeAndSortEvents(current, page.events));
+        try {
+          try {
+            await historyCache.merge(cacheKey, page.events, {
+              cursor: page.cursor,
+              oldestRpcLedger: page.oldestLedger,
+              latestRpcLedger: page.latestLedger,
+            });
+          } catch {
+            // IndexedDB unavailable: keep the in-memory RPC pagination result.
+          }
+        } catch {
+          // IndexedDB unavailable: preserve the RPC-only result.
+        }
+        if (page.oldestLedger !== undefined) {
+          setRpcOldestLedger(page.oldestLedger);
+        }
         setLoadedPages((p) => (nextCursor ? p + 1 : 1));
         setCursor(page.cursor);
         setHasMore(page.hasMore);
       } catch (err: unknown) {
+        if (generation !== loadGenerationRef.current) return;
         const msg = err instanceof Error ? err.message : String(err);
         setError(msg);
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (generation === loadGenerationRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
-    [address]
+    [address, cacheKey]
   );
+
+  const clearHistoryCache = useCallback(async () => {
+    try {
+      await historyCache.clear(cacheKey);
+    } catch {
+      // Storage unavailable/private mode: the RPC-only view still works.
+    }
+    setCacheOldestLedger(null);
+    setRpcOldestLedger(null);
+    setCacheNoticeVisible(false);
+    setEvents([]);
+    setCursor("");
+    setHasMore(false);
+    await loadEvents();
+  }, [cacheKey, loadEvents]);
 
   const loadAllRetentionWindow = useCallback(async () => {
     if (!address || loadingAll) return;
+    const generation = loadGenerationRef.current;
     setError(null);
 
     const controller = new AbortController();
@@ -232,11 +313,19 @@ export default function History() {
           cursor: nextCursor,
         });
 
-        if (controller.signal.aborted) {
+        if (controller.signal.aborted || generation !== loadGenerationRef.current) {
           break;
         }
 
         setEvents((current) => mergeAndSortEvents(current, page.events));
+        await historyCache.merge(cacheKey, page.events, {
+          cursor: page.cursor,
+          oldestRpcLedger: page.oldestLedger,
+          latestRpcLedger: page.latestLedger,
+        });
+        if (page.oldestLedger !== undefined) {
+          setRpcOldestLedger(page.oldestLedger);
+        }
         setLoadedPages((p) => p + 1);
         setCursor(page.cursor);
         setHasMore(page.hasMore);
@@ -258,7 +347,7 @@ export default function History() {
       }
       setLoadingAll(false);
     }
-  }, [address, cursor, events.length, hasMore, loadingAll]);
+  }, [address, cacheKey, cursor, events.length, hasMore, loadingAll]);
 
   useEffect(() => {
     return () => {
@@ -270,6 +359,10 @@ export default function History() {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setLoadingAll(false);
+    loadGenerationRef.current += 1;
+    setCacheOldestLedger(null);
+    setRpcOldestLedger(null);
+    setCacheNoticeVisible(false);
 
     if (!address) {
       setEvents([]);
@@ -327,6 +420,27 @@ export default function History() {
         <h1 className="text-3xl font-bold">{t("title")}</h1>
         <p className="mut text-sm">{t("subtitle")}</p>
         <p className="mut text-xs">{t("retentionNotice")}</p>
+        {cacheNoticeVisible && cacheOldestLedger !== null && (
+          <p
+            data-testid="history-cache-note"
+            className="text-xs text-[var(--muted)]"
+          >
+            {t("cacheNotice", {
+              ledger: cacheOldestLedger,
+              rpcLedger: rpcOldestLedger ?? t("cacheRpcLedgerUnknown"),
+            })}
+          </p>
+        )}
+        {address && (
+          <button
+            type="button"
+            data-testid="history-clear-cache"
+            onClick={() => void clearHistoryCache()}
+            className="btn-ghost mt-2 text-xs"
+          >
+            {t("clearCache")}
+          </button>
+        )}
       </header>
 
       {!address ? (
