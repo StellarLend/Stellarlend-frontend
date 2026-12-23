@@ -49,6 +49,11 @@ npx playwright install chromium
 
 On Linux/CI environments that also need OS libraries, run `npx playwright install --with-deps chromium`.
 
+The Playwright config defines two projects:
+
+- **`chromium`**: runs all E2E specs except `onchain-*.spec.ts` against the default production build on port `3000` (or `PORT`).
+- **`onchain`**: runs only `onchain-*.spec.ts` against a separate build on port `3001` (or `ONCHAIN_PORT`) with `NEXT_DIST_DIR=.next-onchain` and a test `NEXT_PUBLIC_LENDING_CONTRACT_ID` so the markets UI exercises the on-chain flow with mocked Soroban RPC.
+
 ### Contract Integration Tests
 
 `npm run test:integration` requires a local Stellar Quickstart container with Soroban RPC enabled and the lending contract deployed, matching `.github/workflows/integration.yml`:
