@@ -9,6 +9,8 @@ import { Header } from "./header";
 const mockUsePathname = vi.fn<() => string>();
 
 vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
   usePathname: () => mockUsePathname(),
   useSearchParams: () => new URLSearchParams(),
 }));

@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
+import { useLocale, useTranslations } from "next-intl";
+import Link from "next/link";
 import { ConnectButton } from "@/components/wallet";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { MobileNav, type NavLink } from "@/components/mobile-nav";
@@ -10,6 +10,7 @@ import { ProtocolStatusBanner } from "@/components/protocol-status";
 import { NetworkBanner } from "@/components/network-banner";
 
 export function Header() {
+  const locale = useLocale();
   const t = useTranslations("nav");
   const vestingHref = locale === "es" ? "/es/vesting" : "/vesting";
   const bridgeHref = locale === "es" ? "/es/bridge" : "/bridge";
@@ -42,11 +43,11 @@ export function Header() {
       <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg)]/85 backdrop-blur">
 
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-2 px-4 py-3 sm:flex-nowrap sm:justify-between sm:gap-4">
-        <Link href="/" className="shrink-0 text-lg font-bold">
+        <Link href={prefix || "/"} className="shrink-0 text-lg font-bold">
           <span className="grad">{t("brand")}</span>Lend
         </Link>
         <nav
-          aria-label="Main navigation"
+          aria-label={t("mainNavigation")}
           className="hidden w-full min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pb-1 text-xs mut sm:order-none sm:flex sm:w-auto sm:flex-1 sm:justify-center sm:gap-5 sm:overflow-visible sm:pb-0 sm:text-sm"
         >
           {links.map((link) =>
