@@ -12,11 +12,12 @@
     "lint": "eslint .",
     "type-check": "tsc --noEmit",
     "check-lockfile": "node scripts/check-lockfile.mjs",
-    "test": "vitest run --config vitest.config.ts && node --test scripts/check-lockfile.test.mjs lib/demo-ledger.test.mjs lib/csp.test.mjs lib/next-headers.test.mjs scripts/check-lending-errors.node.mjs",
+    "test": "vitest run --config vitest.config.ts && node --test scripts/check-lockfile.test.mjs scripts/check-bundle-size.test.mjs lib/demo-ledger.test.mjs lib/csp.test.mjs lib/next-headers.test.mjs scripts/check-lending-errors.node.mjs",
     "test:coverage": "vitest run --config vitest.config.ts --coverage && node --test lib/demo-ledger.test.mjs lib/csp.test.mjs lib/next-headers.test.mjs scripts/check-lending-errors.node.mjs",
     "test:e2e": "playwright test",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "check-lending-errors": "node scripts/check-lending-errors.mjs"
+    "check-lending-errors": "node scripts/check-lending-errors.mjs",
+    "check-bundle-size": "node scripts/check-bundle-size.mjs"
   },
   "dependencies": {
     "@albedo-link/intent": "^0.13.0",
@@ -56,3 +57,5 @@
     "vitest-axe": "^0.1.0"
   }
 }
+
+
