@@ -324,6 +324,10 @@
       "notificationsUnsupported": "Browser notifications are not supported here.",
       "notificationsDenied": "Notifications are blocked in your browser settings, so alerts are unavailable."
     },
+    "healthNotification": {
+      "title": "StellarLend: health factor alert",
+      "body": "Your health factor is now {value} ({level})."
+    },
     "preview": {
       "title": "Projected Impact",
       "borrowLimitUsed": "Borrow limit used",
