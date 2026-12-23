@@ -71,20 +71,15 @@ import { useWatchlist } from "@/hooks/use-watchlist";
 import TrustlinePrompt, { TRUSTLINE_ERROR_MESSAGE_KEYS } from "./trustline-prompt";
 import { useProtocolStatus } from "./protocol-status";
 import { HealthIndicator } from "./health-indicator";
-import { TxToastsProvider, TxToastRegion, useTxToasts } from "./tx-toasts";
-import { usePendingTxs } from "@/hooks/use-pending-txs";
+import { useTxCenter } from "./tx-center";
 
 export default function MarketsApp() {
-  return (
-    <TxToastsProvider>
-      <MarketsAppInner />
-      <TxToastRegion />
-    </TxToastsProvider>
-  );
+  return <MarketsAppInner />;
 }
 
 function MarketsAppInner() {
-  const { addToast } = useTxToasts();
+  const { addToast, record, isDuplicate } = useTxCenter();
+  const pendingTxs = { record, isDuplicate };
   const {
     address,
     balance,
@@ -123,18 +118,6 @@ function MarketsAppInner() {
   const [positionError, setPositionError] = useState("");
   const [loadingPosition, setLoadingPosition] = useState(false);
   const [tx, setTx] = useState<LendingTx | null>(null);
-
-  // Persistent pending-tx store: persists hashes to localStorage, resumes
-  // polling on reload, and surfaces the duplicate guard.
-  const pendingTxs = usePendingTxs({
-    address,
-    onSettled: (entry) => {
-      // Invalidate the position query so the UI reflects the confirmed state.
-      if (entry.status === "confirmed") {
-        void refreshPosition();
-      }
-    },
-  });
 
   const configured = isOnChainConfigured();
   const onChainMode = Boolean(address && configured);

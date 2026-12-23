@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useWallet } from "@/components/wallet";
+import { useTxCenter } from "@/components/tx-center";
 import { MatchPoolRatioButton, SharePresets } from "@/components/amm/liquidity-controls";
 import {
   contractErrorMessage,
@@ -23,6 +24,7 @@ type Tab = "add" | "remove";
 export default function LiquidityPanel() {
   const t = useTranslations("amm");
   const { address, openPicker } = useWallet();
+  const { track, addToast } = useTxCenter();
   const [snapshot, setSnapshot] = useState<PoolSnapshot | null>(null);
   const [tab, setTab] = useState<Tab>("add");
   const [amountA, setAmountA] = useState("");
@@ -126,19 +128,37 @@ export default function LiquidityPanel() {
         tab === "add"
           ? { kind: "add" as const, amountA: amountABase!, amountB: amountBBase! }
           : { kind: "remove" as const, shares: sharesBase! };
+      const kind = tab === "add" ? "addLiquidity" : "removeLiquidity";
       const hash = await submitLiquidityAction(address, action, snapshot, (difference) =>
         window.confirm(
           `Pool conditions changed and your preview moved by ${difference.toFixed(2)}%. Continue with the refreshed quote?`,
         ),
       );
+      track({
+        hash,
+        action: kind,
+        symbol: "LP",
+        amount: tab === "add" ? amountABase!.toString() : sharesBase!.toString(),
+      });
       showMessage(t("txConfirmed", { hash }));
       await refresh();
       setAmountA("");
       setAmountB("");
       setShares("");
     } catch (error) {
-      const text = contractErrorMessage(error instanceof Error ? error.message : String(error));
-      showMessage(text, !text.toLowerCase().includes("cancel"));
+      const raw = error instanceof Error ? error.message : String(error);
+      const text = contractErrorMessage(raw);
+      const isCancelled = text.toLowerCase().includes("cancel");
+      addToast({
+        action: tab === "add" ? "addLiquidity" : "removeLiquidity",
+        symbol: "LP",
+        tx: {
+          status: isCancelled ? "cancelled" : "failed",
+          hash: null,
+          error: isCancelled ? null : { name: "ContractError", code: 0, message: text, raw },
+        },
+      });
+      showMessage(text, !isCancelled);
     } finally {
       setPending(false);
     }

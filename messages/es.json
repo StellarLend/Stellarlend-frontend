@@ -903,6 +903,19 @@
       "withdraw": "Retirada",
       "borrow": "Préstamo",
       "repay": "Pago"
+    },
+    "kinds": {
+      "deposit": "Depósito",
+      "withdraw": "Retirada",
+      "borrow": "Préstamo",
+      "repay": "Pago",
+      "swap": "Intercambio",
+      "addLiquidity": "Añadir liquidez",
+      "removeLiquidity": "Retirar liquidez",
+      "approveProposal": "Aprobar propuesta",
+      "executeProposal": "Ejecutar propuesta",
+      "liquidate": "Liquidar",
+      "setPause": "Cambiar pausa"
     }
   },
   "multisig": {
