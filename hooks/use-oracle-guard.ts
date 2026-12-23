@@ -14,7 +14,7 @@ import {
 
 export const ORACLE_REFETCH_INTERVAL_MS = 30_000;
 
-export type OracleGuardMode = "supply" | "borrow" | "withdraw" | "repay";
+export type OracleGuardMode = "supply" | "borrow" | "withdraw" | "repay" | "liquidate";
 
 export type OracleGuardStatus =
   | "fresh"
@@ -49,6 +49,7 @@ export type OracleGuardEvaluation = TradeOracleGuard & {
 const BLOCKING_MODES: ReadonlySet<OracleGuardMode> = new Set([
   "borrow",
   "withdraw",
+  "liquidate",
 ]);
 
 /**
