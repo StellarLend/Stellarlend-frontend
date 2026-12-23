@@ -97,6 +97,7 @@ npm run build
 |---|---|
 | `npm run dev` | Start the Next.js development server. |
 | `npm run build` | Create the production build. |
+| `npm run analyze` | Build with webpack and write bundle reports to `.next/analyze/` (on Windows, see [Bundle Analysis](./CONTRIBUTING.md#bundle-analysis-npm-run-analyze)). |
 | `npm run start` | Start the production server. |
 | `npm run lint` | Run ESLint across the project. |
 | `npm run type-check` | Run TypeScript without emitting files. |
