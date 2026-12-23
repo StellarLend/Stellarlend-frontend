@@ -43,6 +43,7 @@ const ENV_VARS = [
   { name: "NEXT_PUBLIC_ORACLE_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_TOKEN_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_MULTISIG_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_VESTING_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_AMM_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID", optional: true },
@@ -131,6 +132,7 @@ export function DocsPage({ data }: DocsPageProps) {
                 <th className="p-3">{t("riskParameters.supplyApy")}</th>
                 <th className="p-3">{t("riskParameters.borrowApy")}</th>
                 <th className="p-3">{t("riskParameters.minBorrow")}</th>
+                <th className="p-3">{t("riskParameters.isolationCeiling")}</th>
                 <th className="p-3">{t("riskParameters.source")}</th>
               </tr>
             </thead>
@@ -145,6 +147,7 @@ export function DocsPage({ data }: DocsPageProps) {
                   <td className="p-3 font-mono">{formatPercentFromBps(m.supplyApyBps)}</td>
                   <td className="p-3 font-mono">{formatPercentFromBps(m.borrowApyBps)}</td>
                   <td className="p-3 font-mono">{m.minBorrow ?? t("riskParameters.notSet")}</td>
+                  <td className="p-3 font-mono">{m.isolationCeiling ?? t("riskParameters.notSet")}</td>
                   <td className="p-3">
                     <SourceBadge
                       source={m.source}

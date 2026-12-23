@@ -10,6 +10,7 @@
     "flashLoans": "Flash loans",
     "governance": "Governance",
     "amm": "AMM",
+    "vesting": "Vesting",
     "liquidate": "Liquidate"
   },
   "errors": {
@@ -172,6 +173,7 @@
       "loadingPosition": "Loading on-chain position…",
       "depositCapExceeded": "This deposit would exceed the market deposit limit.",
       "belowMinimumBorrow": "The requested borrow is below the minimum amount.",
+      "isolationCeilingExceeded": "This borrow would exceed the remaining isolation debt ceiling ({remaining} {symbol}).",
       "duplicatePending": "A transaction for this asset is already pending. Please wait for it to confirm before submitting again."
     },
     "contract": "Lending contract",
@@ -350,7 +352,14 @@
     "uncapped": "Uncapped",
     "demo": "demo",
     "chain": "chain",
-    "remainingCapacity": "Remaining cap: {amount} {symbol}"
+    "remainingCapacity": "Remaining cap: {amount} {symbol}",
+    "isolation": {
+      "badge": "Isolated",
+      "ceiling": "Debt ceiling",
+      "utilizationAria": "Isolation debt ceiling utilization: {percent}%",
+      "usageText": "{percent}% used ({debt} / {ceiling} {symbol})",
+      "remainingText": "Remaining ceiling: {remaining} {symbol}"
+    }
   },
   "docs": {
     "title": "Documentation",
@@ -380,6 +389,7 @@
       "supplyApy": "Supply APY",
       "borrowApy": "Borrow APY",
       "minBorrow": "Min borrow",
+      "isolationCeiling": "Isolation ceiling",
       "source": "Source",
       "uncapped": "Uncapped",
       "notSet": "—",
@@ -422,6 +432,7 @@
         "NEXT_PUBLIC_ORACLE_CONTRACT_ID": "Oracle contract ID for asset pricing.",
         "NEXT_PUBLIC_TOKEN_CONTRACT_ID": "Default token contract ID.",
         "NEXT_PUBLIC_MULTISIG_CONTRACT_ID": "Multisig contract ID for treasury operations.",
+        "NEXT_PUBLIC_VESTING_CONTRACT_ID": "Vesting contract ID for token grant schedules and claims.",
         "NEXT_PUBLIC_AMM_CONTRACT_ID": "AMM liquidity pool contract ID.",
         "NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID": "Contract ID for AMM pool token A.",
         "NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID": "Contract ID for AMM pool token B.",
@@ -690,6 +701,35 @@
       "increase": "increase",
       "decrease": "decrease",
       "unknown": "unknown"
+    },
+    "upgrades": {
+      "title": "Upgrades",
+      "currentVersion": "Current version",
+      "currentWasmHash": "Current WASM hash",
+      "requiredApprovals": "Required approvals",
+      "approvers": "Approvers",
+      "minDelay": "Minimum upgrade delay",
+      "minDelayValue": "{ledgers} ledgers (~{time})",
+      "minDelayDescription": "Approved upgrades must wait at least {ledgers} ledgers (~{time}) before execution so users can inspect the change.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "proposalsTitle": "Upgrade proposals",
+      "noProposals": "No upgrade proposals found.",
+      "proposalId": "Proposal #{id}",
+      "approvalsProgress": "{count}/{required} approvals",
+      "approve": "Approve",
+      "approving": "Approving...",
+      "alreadyApproved": "Approved",
+      "approveSuccess": "Approval submitted ({hash}).",
+      "approveError": "Failed to approve upgrade: {error}",
+      "status": {
+        "pending": "Pending",
+        "approved": "Approved",
+        "executed": "Executed",
+        "cancelled": "Cancelled",
+        "expired": "Expired",
+        "unknown": "Unknown"
+      }
     }
   },
   "amm": {
@@ -902,6 +942,10 @@
     "multisig": {
       "title": "Multisig Governance - StellarLend",
       "description": "Signer management and proposal execution for the StellarLend multisig contract."
+    },
+    "vesting": {
+      "title": "Token Vesting - StellarLend",
+      "description": "Inspect your vesting grants, cliff and vested amounts, and submit full or partial claims."
     },
     "multisigProposal": {
       "title": "Multisig Proposal - StellarLend",

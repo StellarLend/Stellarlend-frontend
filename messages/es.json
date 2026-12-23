@@ -10,6 +10,7 @@
     "flashLoans": "Préstamos flash",
     "governance": "Gobernanza",
     "amm": "AMM",
+    "vesting": "Vesting",
     "liquidate": "Liquidar"
   },
   "errors": {
@@ -172,6 +173,7 @@
       "loadingPosition": "Cargando posición on-chain…",
       "depositCapExceeded": "Este depósito superaría el límite de depósito del mercado.",
       "belowMinimumBorrow": "El préstamo solicitado está por debajo del monto mínimo.",
+      "isolationCeilingExceeded": "Este préstamo superaría el límite de deuda de aislamiento restante ({remaining} {symbol}).",
       "duplicatePending": "Ya hay una transacción pendiente para este activo. Espera a que se confirme antes de enviar otra."
     },
     "contract": "Contrato de préstamo",
@@ -350,7 +352,14 @@
     "uncapped": "Sin límite",
     "demo": "demo",
     "chain": "en cadena",
-    "remainingCapacity": "Capacidad restante: {amount} {symbol}"
+    "remainingCapacity": "Capacidad restante: {amount} {symbol}",
+    "isolation": {
+      "badge": "Aislado",
+      "ceiling": "Techo de deuda",
+      "utilizationAria": "Utilización del techo de deuda aislado: {percent}%",
+      "usageText": "{percent}% usado ({debt} / {ceiling} {symbol})",
+      "remainingText": "Techo restante: {remaining} {symbol}"
+    }
   },
   "docs": {
     "title": "Documentación",
@@ -380,6 +389,7 @@
       "supplyApy": "APY suministro",
       "borrowApy": "APY préstamo",
       "minBorrow": "Préstamo mínimo",
+      "isolationCeiling": "Techo de aislamiento",
       "source": "Fuente",
       "uncapped": "Sin límite",
       "notSet": "—",
@@ -422,6 +432,7 @@
         "NEXT_PUBLIC_ORACLE_CONTRACT_ID": "ID del contrato de oráculo para precios de activos.",
         "NEXT_PUBLIC_TOKEN_CONTRACT_ID": "ID del contrato de token por defecto.",
         "NEXT_PUBLIC_MULTISIG_CONTRACT_ID": "ID del contrato multifirma para operaciones de tesorería.",
+        "NEXT_PUBLIC_VESTING_CONTRACT_ID": "ID del contrato de vesting para calendarios y reclamos de tokens.",
         "NEXT_PUBLIC_AMM_CONTRACT_ID": "ID del contrato del pool de liquidez AMM.",
         "NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID": "ID del contrato para el token A del pool AMM.",
         "NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID": "ID del contrato para el token B del pool AMM.",
@@ -690,6 +701,35 @@
       "increase": "aumento",
       "decrease": "disminución",
       "unknown": "desconocido"
+    },
+    "upgrades": {
+      "title": "Actualizaciones",
+      "currentVersion": "Versión actual",
+      "currentWasmHash": "Hash WASM actual",
+      "requiredApprovals": "Aprobaciones requeridas",
+      "approvers": "Aprobadores",
+      "minDelay": "Retraso mínimo de actualización",
+      "minDelayValue": "{ledgers} ledgers (~{time})",
+      "minDelayDescription": "Las actualizaciones aprobadas deben esperar al menos {ledgers} ledgers (~{time}) antes de ejecutarse para que los usuarios puedan revisar el cambio.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "proposalsTitle": "Propuestas de actualización",
+      "noProposals": "No se encontraron propuestas de actualización.",
+      "proposalId": "Propuesta #{id}",
+      "approvalsProgress": "{count}/{required} aprobaciones",
+      "approve": "Aprobar",
+      "approving": "Aprobando...",
+      "alreadyApproved": "Aprobado",
+      "approveSuccess": "Aprobación enviada ({hash}).",
+      "approveError": "Error al aprobar la actualización: {error}",
+      "status": {
+        "pending": "Pendiente",
+        "approved": "Aprobado",
+        "executed": "Ejecutado",
+        "cancelled": "Cancelado",
+        "expired": "Expirado",
+        "unknown": "Desconocido"
+      }
     }
   },
   "amm": {
@@ -887,6 +927,10 @@
     "multisig": {
       "title": "Gobernanza multifirma - StellarLend",
       "description": "Gestión de firmantes y ejecución de propuestas del contrato multifirma de StellarLend."
+    },
+    "vesting": {
+      "title": "Vesting de tokens - StellarLend",
+      "description": "Consulta tus asignaciones de vesting, montos consolidados y envía reclamos totales o parciales."
     },
     "multisigProposal": {
       "title": "Propuesta multifirma - StellarLend",
