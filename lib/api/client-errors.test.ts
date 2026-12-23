@@ -1,14 +1,22 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/v1/client-errors/route";
+import { resetApiRateLimiter } from "./rate-limit";
 
 describe("/api/v1/client-errors route", () => {
-  it("rejects oversize body with 413", async () => {
+  beforeEach(() => {
+    resetApiRateLimiter();
+  });
+
+  it("rejects oversize body with 413 and rate-limit headers", async () => {
     const hugeMessage = "A".repeat(9000); // > 8 KB
     const req = new Request("http://localhost/api/v1/client-errors", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "203.0.113.70",
+      },
       body: JSON.stringify({
         name: "HugeError",
         message: hugeMessage,
@@ -17,6 +25,9 @@ describe("/api/v1/client-errors route", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(413);
+    expect(res.headers.get("X-RateLimit-Limit")).toBe("120");
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe("119");
+    expect(res.headers.get("X-RateLimit-Reset")).toBeTruthy();
   });
 
   it("redacts G-address in message", async () => {

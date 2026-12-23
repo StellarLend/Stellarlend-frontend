@@ -40,6 +40,7 @@ app/
   markets/page.tsx          /markets
   multisig/page.tsx         /multisig
   multisig/[id]/page.tsx    /multisig/[id]
+  api/v1/health/route.ts               /api/v1/health
   api/v1/positions/[address]/route.ts  /api/v1/positions/[address]
   api/v1/protocol/route.ts             /api/v1/protocol
 components/                  wallet provider, markets app
@@ -51,11 +52,12 @@ messages/                    en and es translations
 ## Public Read API
 Read-only, rate-limited JSON endpoints backed by in-memory single-flight TTL caches:
 
+- `GET /api/v1/health` — liveness and readiness (`{ status, version, checks: { config, rpc } }`). Shallow mode never performs network I/O and returns `200` with `Cache-Control: no-store`; `?deep=1` additionally probes Soroban RPC `getLatestLedger` with a ~2s timeout, returning `200` with `checks.rpc.latestLedger` or `503` with `checks.rpc.ok: false` and the error class. Deep mode is rate-limited; shallow mode is not. `version` reports the `package.json` version, overridden by `VERCEL_GIT_COMMIT_SHA` when present.
 - `GET /api/v1/protocol` — protocol-wide supply, borrow, utilization, and ledger
 - `GET /api/v1/positions/[address]` — per-address collateral, debt, and health factor
 - `GET /api/v1/markets` — per-market supply/borrow APY, utilization, supply/borrow caps, oracle price, LTV, liquidation threshold, and active status (`bigint` fields are encoded as decimal strings):
 
-Responses include weak `ETag` validators supporting conditional GETs (`If-None-Match`, returning `304 Not Modified`) and `x-request-id` headers for tracing.
+Responses include weak `ETag` validators supporting conditional GETs (`If-None-Match`, returning `304 Not Modified`) and `x-request-id` headers for tracing. Rate-limited routes return `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` (seconds until the bucket is full again) on every response, including `304`, `4xx`, and `5xx`; `429` responses also include `Retry-After`. If CORS is enabled in the future, add these `X-RateLimit-*` headers to `Access-Control-Expose-Headers` so browsers can read them.
 
 ```json
 {
