@@ -102,21 +102,42 @@ async function submitAndWait(
   return status;
 }
 
+async function fundKeypairIfNeeded(server: rpc.Server, publicKey: string, timeoutMs = 120000) {
+  try {
+    await server.getAccount(publicKey);
+    console.log(`Account ${publicKey} is already funded.`);
+    return;
+  } catch {
+    // Account does not exist yet; fund via Friendbot.
+  }
+  await fundKeypair(publicKey, timeoutMs);
+}
+
 async function main() {
   const server = new rpc.Server(RPC_URL, { allowHttp: true });
   await waitForRpcReady(server);
 
-  const adminKeypair = Keypair.random();
-  const userKeypair = Keypair.random();
+  const adminKeypair = process.env.TEST_ADMIN_SECRET
+    ? Keypair.fromSecret(process.env.TEST_ADMIN_SECRET)
+    : Keypair.random();
+  const userKeypair = process.env.TEST_USER_SECRET
+    ? Keypair.fromSecret(process.env.TEST_USER_SECRET)
+    : Keypair.random();
+  const writeUserKeypair = process.env.TEST_WRITE_USER_SECRET
+    ? Keypair.fromSecret(process.env.TEST_WRITE_USER_SECRET)
+    : Keypair.random();
 
-  console.log(`Admin Public: ${adminKeypair.publicKey()}`);
-  console.log(`User Public:  ${userKeypair.publicKey()}`);
+  console.log(`Admin Public:      ${adminKeypair.publicKey()}`);
+  console.log(`User Public:       ${userKeypair.publicKey()}`);
+  console.log(`Write User Public: ${writeUserKeypair.publicKey()}`);
 
-  await fundKeypair(adminKeypair.publicKey());
-  await fundKeypair(userKeypair.publicKey());
+  await fundKeypairIfNeeded(server, adminKeypair.publicKey());
+  await fundKeypairIfNeeded(server, userKeypair.publicKey());
+  await fundKeypairIfNeeded(server, writeUserKeypair.publicKey());
   await wait(1500);
 
   let contractId = process.env.NEXT_PUBLIC_LENDING_CONTRACT_ID;
+  const reusedContract = Boolean(contractId);
 
   if (!contractId) {
     console.log(`Reading WASM from ${WASM_PATH}...`);
@@ -186,46 +207,64 @@ async function main() {
   }
 
   console.log(`Initializing contract ${contractId}...`);
-  const adminAccount = await server.getAccount(adminKeypair.publicKey());
   const contract = new Contract(contractId!);
 
-  let initTx = new TransactionBuilder(adminAccount, {
-    fee: "100000",
-    networkPassphrase: NETWORK_PASSPHRASE,
-  })
-    .addOperation(
-      contract.call("initialize", new Address(adminKeypair.publicKey()).toScVal())
-    )
-    .setTimeout(TimeoutInfinite)
-    .build();
-
-  initTx = await server.prepareTransaction(initTx);
-  initTx.sign(adminKeypair);
-  const initStatus = await submitAndWait(server, initTx, "Initialize");
-  console.log(`Initialized contract. Status: ${initStatus.status}`);
-
-  const depositAmount = 1_000_000_000n;
-  console.log(`Depositing ${depositAmount} for user ${userKeypair.publicKey()}...`);
-
-  const userAccount = await server.getAccount(userKeypair.publicKey());
-  let depositTx = new TransactionBuilder(userAccount, {
-    fee: "100000",
-    networkPassphrase: NETWORK_PASSPHRASE,
-  })
-    .addOperation(
-      contract.call(
-        "deposit",
-        new Address(userKeypair.publicKey()).toScVal(),
-        nativeToScVal(depositAmount, { type: "i128" })
+  try {
+    const adminAccount = await server.getAccount(adminKeypair.publicKey());
+    let initTx = new TransactionBuilder(adminAccount, {
+      fee: "100000",
+      networkPassphrase: NETWORK_PASSPHRASE,
+    })
+      .addOperation(
+        contract.call("initialize", new Address(adminKeypair.publicKey()).toScVal())
       )
-    )
-    .setTimeout(TimeoutInfinite)
-    .build();
+      .setTimeout(TimeoutInfinite)
+      .build();
 
-  depositTx = await server.prepareTransaction(depositTx);
-  depositTx.sign(userKeypair);
-  const depStatus = await submitAndWait(server, depositTx, "Deposit");
-  console.log(`Deposit completed with status: ${depStatus.status}`);
+    initTx = await server.prepareTransaction(initTx);
+    initTx.sign(adminKeypair);
+    const initStatus = await submitAndWait(server, initTx, "Initialize");
+    console.log(`Initialized contract. Status: ${initStatus.status}`);
+  } catch (err: unknown) {
+    if (reusedContract) {
+      console.log(`Skipping initialize for reused contract ${contractId}: ${err instanceof Error ? err.message : String(err)}`);
+    } else {
+      throw err;
+    }
+  }
+
+  const depositAmount = BigInt(process.env.TEST_DEPOSIT_AMOUNT || "1000000000");
+  const borrowAmount = BigInt(process.env.TEST_BORROW_AMOUNT || "100000000");
+
+  // Seed a deposit for the read-only/liquidity user (idempotent if reused and already deposited).
+  console.log(`Depositing ${depositAmount} for user ${userKeypair.publicKey()}...`);
+  try {
+    const userAccount = await server.getAccount(userKeypair.publicKey());
+    let depositTx = new TransactionBuilder(userAccount, {
+      fee: "100000",
+      networkPassphrase: NETWORK_PASSPHRASE,
+    })
+      .addOperation(
+        contract.call(
+          "deposit",
+          new Address(userKeypair.publicKey()).toScVal(),
+          nativeToScVal(depositAmount, { type: "i128" })
+        )
+      )
+      .setTimeout(TimeoutInfinite)
+      .build();
+
+    depositTx = await server.prepareTransaction(depositTx);
+    depositTx.sign(userKeypair);
+    const depStatus = await submitAndWait(server, depositTx, "Deposit");
+    console.log(`Deposit completed with status: ${depStatus.status}`);
+  } catch (err: unknown) {
+    if (reusedContract) {
+      console.log(`Skipping deposit for reused contract ${contractId}: ${err instanceof Error ? err.message : String(err)}`);
+    } else {
+      throw err;
+    }
+  }
 
   const envContent = [
     `NEXT_PUBLIC_LENDING_CONTRACT_ID=${contractId}`,
@@ -236,7 +275,10 @@ async function main() {
     `TEST_ADMIN_SECRET=${adminKeypair.secret()}`,
     `TEST_USER_PUBLIC_KEY=${userKeypair.publicKey()}`,
     `TEST_USER_SECRET=${userKeypair.secret()}`,
+    `TEST_WRITE_USER_PUBLIC_KEY=${writeUserKeypair.publicKey()}`,
+    `TEST_WRITE_USER_SECRET=${writeUserKeypair.secret()}`,
     `TEST_DEPOSIT_AMOUNT=${depositAmount}`,
+    `TEST_BORROW_AMOUNT=${borrowAmount}`,
   ].join("\n");
 
   const envPath = path.resolve(process.cwd(), ".env.integration");

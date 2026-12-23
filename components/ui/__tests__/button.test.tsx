@@ -1,7 +1,27 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
+import enMessages from "@/messages/en.json";
+import esMessages from "@/messages/es.json";
 import { Button } from "../button";
+
+function intlWrapper(locale: "en" | "es") {
+  return function Wrapper({ children }: { children: React.ReactNode }) {
+    return (
+      <NextIntlClientProvider
+        locale={locale}
+        messages={locale === "es" ? esMessages : enMessages}
+      >
+        {children}
+      </NextIntlClientProvider>
+    );
+  };
+}
+
+function render(ui: React.ReactElement, options?: Parameters<typeof rtlRender>[1]) {
+  return rtlRender(ui, { wrapper: intlWrapper("en"), ...options });
+}
 
 describe("Button component", () => {
   it("renders with default primary variant and md size", () => {
@@ -57,6 +77,14 @@ describe("Button component", () => {
     render(<Button href="/markets">Markets</Button>);
     const link = screen.getByRole("link", { name: "Markets" });
     expect(link).toHaveAttribute("href", "/markets");
+  });
+
+  it("prefixes internal href with the active locale", () => {
+    rtlRender(<Button href="/markets">Markets</Button>, {
+      wrapper: intlWrapper("es"),
+    });
+    const link = screen.getByRole("link", { name: "Markets" });
+    expect(link).toHaveAttribute("href", "/es/markets");
   });
 
   it("renders as disabled span role=link when href is provided but loading or disabled", () => {

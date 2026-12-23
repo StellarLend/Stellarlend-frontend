@@ -60,8 +60,11 @@ describe("LocaleSwitcher", () => {
       </NextIntlClientProvider>,
     );
 
-    const link = screen.getByRole("link", { name: en.nav.switchLocale });
+    const link = screen.getByRole("link", { name: "Español" });
     expect(link.getAttribute("href")).toBe("/es/markets?asset=USDC");
+    expect(link.getAttribute("hreflang")).toBe("es");
+    expect(link.getAttribute("lang")).toBe("es");
+    expect(screen.getByText(en.nav.switchLocale).getAttribute("aria-hidden")).toBe("true");
   });
 
   it("appends window.location.hash after mount", async () => {
@@ -75,7 +78,10 @@ describe("LocaleSwitcher", () => {
       </NextIntlClientProvider>,
     );
 
-    const link = screen.getByRole("link", { name: es.nav.switchLocale });
+    const link = screen.getByRole("link", { name: "English" });
+    expect(link.getAttribute("hreflang")).toBe("en");
+    expect(link.getAttribute("lang")).toBe("en");
+    expect(screen.getByText(es.nav.switchLocale).getAttribute("aria-hidden")).toBe("true");
     await waitFor(() => {
       expect(link.getAttribute("href")).toBe("/markets?asset=USDC#risk");
     });

@@ -6,14 +6,18 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "@/messages/en.json";
+import esMessages from "@/messages/es.json";
 import { DocsPage } from "@/components/docs-page";
 import { getDocsData, type DocsData } from "@/lib/docs-data";
 import { explorer } from "@/lib/config";
 import { MARKETS, type Market } from "@/lib/markets";
 
-function renderDocs(data: DocsData) {
+function renderDocs(data: DocsData, locale: "en" | "es" = "en") {
   return render(
-    <NextIntlClientProvider locale="en" messages={enMessages}>
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "es" ? esMessages : enMessages}
+    >
       <DocsPage data={data} />
     </NextIntlClientProvider>
   );
@@ -124,5 +128,28 @@ describe("DocsPage", () => {
     for (const v of vars) {
       expect(screen.getByText(new RegExp(`^${v}$`))).toBeTruthy();
     }
+  });
+
+  it("keeps architecture copy in sync with the Next.js major version in package.json", async () => {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8"),
+    ) as { dependencies: { next: string } };
+    const majorMatch = pkg.dependencies.next.match(/(\d+)/);
+    expect(majorMatch).not.toBeNull();
+    const expectedNextVersion = `Next.js ${majorMatch![1]}`;
+
+    expect(enMessages.docs.architecture.body).toContain(expectedNextVersion);
+
+    const data = await getDocsData(async () => MARKETS);
+    renderDocs(data);
+
+    expect(screen.getByText(new RegExp(expectedNextVersion))).toBeTruthy();
+  });
+
+  it("keeps the /es prefix on Spanish Flash Loans links", async () => {
+    const data = await getDocsData(async () => MARKETS);
+    renderDocs(data, "es");
+    const link = screen.getByRole("link", { name: esMessages.docs.flashLoans.link });
+    expect(link.getAttribute("href")).toBe("/es/flash-loans");
   });
 });

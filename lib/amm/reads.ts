@@ -3,6 +3,7 @@ import {
   nativeToScVal,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { isContractId } from "@/lib/stellar-address";
 import { simulateRead as simulateReadEntry } from "@/lib/soroban-read";
 import type { TwapObservation } from "./twap";
 
@@ -36,12 +37,10 @@ export type PoolSnapshot = {
 const NETWORK_PASSPHRASE = config.networkPassphrase;
 export const MAX_IMPACT_SENTINEL = 4294967295; // u32::MAX (guard disabled)
 
-// Validates a Stellar StrKey contract address (starts with 'C', 56 uppercase alphanumeric chars)
+// Validates a Stellar StrKey contract address (C…, 56 chars, valid checksum).
+// Re-exported for backward compatibility; prefer isContractId from "@/lib/stellar-address".
 export function isValidContractAddress(address: string): boolean {
-  if (!address || typeof address !== "string") return false;
-  if (!/^C[A-Z0-9]{55}$/.test(address)) return false;
-  if (/^CA+$/.test(address)) return false;
-  return true;
+  return isContractId(address);
 }
 
 /**

@@ -1,18 +1,18 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { useWallet } from "@/components/wallet";
 import { config } from "@/lib/config";
 import {
-  isSigner,
   buildProposalArgs,
   createProposal,
   ProposalActionType,
   ProposalActionParams,
   InvokeContractArgInput,
 } from "@/lib/multisig/actions";
+import { isSigner } from "@/lib/multisig/reads";
 import { decodeScVal, decodeProposalAction } from "@/lib/multisig/decode";
 import { parseMultisigError, MultisigActionStatus } from "@/lib/multisig/types";
 
@@ -33,21 +33,18 @@ interface ArgRow {
   boolValue: boolean;
 }
 
-const ACTION_TYPES: { value: ProposalActionType; label: string; description: string }[] = [
+const ACTION_TYPES: { value: ProposalActionType; label: string }[] = [
   {
     value: "InvokeContract",
     label: "Invoke Contract",
-    description: "Call a function on a target Soroban contract with typed arguments.",
   },
   {
     value: "SetThreshold",
     label: "Set Threshold",
-    description: "Change the required number of signer approvals for quorum.",
   },
   {
     value: "RotateSigners",
     label: "Rotate Signers",
-    description: "Replace the active multisig signer set with a new list of G-addresses.",
   },
 ];
 
@@ -145,7 +142,7 @@ export function CreateProposal({
     } catch (err: any) {
       return {
         ok: false as const,
-        error: err?.message || "Invalid proposal parameters.",
+        error: err?.message as string | undefined,
       };
     }
   }, [actionType, currentParams]);
@@ -240,7 +237,7 @@ export function CreateProposal({
           ))}
         </select>
         <p className="text-xs mut">
-          {ACTION_TYPES.find((act) => act.value === actionType)?.description}
+          {t(`templates.${actionType}.description`)}
         </p>
       </div>
 
@@ -309,13 +306,13 @@ export function CreateProposal({
                   disabled={isBusy}
                   className="rounded border border-[var(--line)] bg-[var(--card)] px-2 py-1.5 text-xs text-white"
                 >
-                  <option value="address">Address (G.../C...)</option>
-                  <option value="amount">Amount (i128 base units)</option>
+                  <option value="address">{t("argTypes.address")}</option>
+                  <option value="amount">{t("argTypes.amount")}</option>
                   <option value="u32">u32</option>
                   <option value="u64">u64</option>
-                  <option value="bool">bool</option>
-                  <option value="symbol">Symbol</option>
-                  <option value="string">String</option>
+                  <option value="bool">{t("argTypes.bool")}</option>
+                  <option value="symbol">{t("argTypes.symbol")}</option>
+                  <option value="string">{t("argTypes.string")}</option>
                 </select>
 
                 {row.type === "bool" ? (
@@ -421,7 +418,7 @@ export function CreateProposal({
           </div>
         ) : (
           <div className="text-xs text-amber-400" data-testid="proposal-validation-error">
-            {preview.error}
+            {preview.error || t("actions.errors.invalidParameters")}
           </div>
         )}
       </div>

@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
 import { Proposal, ProposalStatus } from "@/lib/multisig/types";
 import { getProposalDetail } from "@/lib/multisig/reads";
 import { shortenAddress, DecodedVal } from "@/lib/multisig/decode";
