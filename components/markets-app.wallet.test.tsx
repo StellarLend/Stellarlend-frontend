@@ -8,6 +8,12 @@ import { getAssetKey } from "@/lib/horizon";
 import { TESTNET_ISSUERS } from "@/lib/config";
 import messages from "@/messages/en.json";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/en/markets",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 vi.mock("./wallet", async () => {
   const actual = await vi.importActual<typeof walletModule>("./wallet");
   return {

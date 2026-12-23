@@ -57,6 +57,7 @@ const ENV_VARS = [
   { name: "NEXT_PUBLIC_SITE_URL", optional: true },
   { name: "NEXT_PUBLIC_CSP_REPORT_URI", optional: true },
   { name: "NEXT_PUBLIC_ERROR_ENDPOINT", optional: true },
+  { name: "NEXT_PUBLIC_ERROR_SAMPLE_RATE", optional: true },
   { name: "NEXT_PUBLIC_ORACLE_MAX_AGE_SECONDS", optional: true },
   { name: "NEXT_PUBLIC_USDC_ISSUER", optional: true },
   { name: "NEXT_PUBLIC_EURC_ISSUER", optional: true },

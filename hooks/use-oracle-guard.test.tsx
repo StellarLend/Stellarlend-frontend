@@ -13,6 +13,12 @@ import {
 } from "./use-oracle-guard";
 import MarketsApp from "@/components/markets-app";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/en/markets",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 const ASSET_A = "CA3D5KRYM6CB7OWQ6TWYRR3Z4EK7HX3ZNV6HG7L4CHOHP7S2YYKZ5K7K";
 const ASSET_B = "CB3D5KRYM6CB7OWQ6TWYRR3Z4EK7HX3ZNV6HG7L4CHOHP7S2YYKZ5K7K";
 

@@ -1,6 +1,7 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "@/test-utils/render";
 import { Proposal, ProposalStatus } from "@/lib/multisig/types";
 import { getProposalDetail } from "@/lib/multisig/reads";
 import { getStatusDisplay } from "@/lib/multisig/status";
@@ -34,6 +35,8 @@ vi.mock("@/lib/multisig/actions", () => ({
   batchExecuteProposals: vi.fn(),
   cancelProposal: vi.fn(),
 }));
+
+const render = renderWithProviders;
 
 const baseProposal: Proposal = {
   id: 7,
