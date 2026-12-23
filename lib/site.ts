@@ -4,6 +4,7 @@ import { defaultLocale, locales } from "@/i18n/routing";
 const DEFAULT_SITE_URL = "https://stellarlend-frontend-tau.vercel.app";
 
 export const SITE_NAME = "StellarLend";
+export const REPO_URL = "https://github.com/StellarLend/Stellarlend-frontend";
 
 type Locale = (typeof locales)[number];
 

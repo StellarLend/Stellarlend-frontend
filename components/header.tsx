@@ -8,6 +8,7 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { MobileNav, type NavLink } from "@/components/mobile-nav";
 import { ProtocolStatusBanner } from "@/components/protocol-status";
 import { NetworkBanner } from "@/components/network-banner";
+import { REPO_URL } from "@/lib/site";
 
 export function Header() {
   const t = useTranslations("nav");
@@ -24,7 +25,7 @@ export function Header() {
     { key: "docs", href: `${prefix}/docs`, label: t("docs") },
     {
       key: "github",
-      href: "https://github.com/StellarLend/Stellarlend-frontend",
+      href: REPO_URL,
       label: t("github"),
       external: true,
     },
