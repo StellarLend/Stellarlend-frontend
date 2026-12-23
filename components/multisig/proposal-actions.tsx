@@ -6,6 +6,8 @@ import { useWallet } from "@/components/wallet";
 import { Proposal, parseMultisigError, MultisigActionStatus } from "@/lib/multisig/types";
 import {
   approveProposal,
+  revokeApproval,
+  expireProposal,
   executeProposal,
   batchExecuteProposals,
   cancelProposal,
@@ -34,7 +36,9 @@ export function ProposalActions({
   const [checkingRole, setCheckingRole] = useState<boolean>(false);
 
   // Modal & execution state
-  const [activeModalAction, setActiveModalAction] = useState<"approve" | "execute" | "cancel" | null>(null);
+  const [activeModalAction, setActiveModalAction] = useState<
+    "approve" | "revoke" | "expire" | "execute" | "cancel" | null
+  >(null);
   const [status, setStatus] = useState<MultisigActionStatus>("idle");
   const [statusKey, setStatusKey] = useState<string | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
@@ -75,23 +79,53 @@ export function ProposalActions({
     if (!address) return false;
     return proposal.approvals.some((a) => a.toLowerCase() === address.toLowerCase());
   }, [address, proposal.approvals]);
+  const effectiveStatus = proposal.effectiveStatus ?? proposal.status;
 
   const canApprove =
     signerAuthorized &&
-    proposal.status === "Active" &&
+    effectiveStatus === "Active" &&
     !hasAlreadyApproved &&
     status !== "submitting" &&
     status !== "polling";
 
   const canExecute =
     signerAuthorized &&
-    proposal.status === "Passed" &&
+    effectiveStatus === "Passed" &&
+    !(
+      proposal.executableAt !== undefined &&
+      proposal.currentLedger !== undefined &&
+      proposal.executableAt > proposal.currentLedger
+    ) &&
+    status !== "submitting" &&
+    status !== "polling";
+  const executionLocked =
+    proposal.executableAt !== undefined &&
+    proposal.currentLedger !== undefined &&
+    proposal.executableAt > proposal.currentLedger;
+
+  const canRevoke =
+    signerAuthorized &&
+    hasAlreadyApproved &&
+    (effectiveStatus === "Active" || effectiveStatus === "Passed") &&
     status !== "submitting" &&
     status !== "polling";
 
+  const canExpire =
+    signerAuthorized &&
+    proposal.currentLedger !== undefined &&
+    proposal.currentLedger > proposal.expiresAtLedger &&
+    (proposal.status === "Active" || proposal.status === "Passed") &&
+    status !== "submitting" &&
+    status !== "polling";
+
+  const remainingLedgers =
+    proposal.executableAt !== undefined && proposal.currentLedger !== undefined
+      ? Math.max(0, proposal.executableAt - proposal.currentLedger)
+      : 0;
+
   const canCancel =
     signerAuthorized &&
-    (proposal.status === "Active" || proposal.status === "Passed") &&
+    (effectiveStatus === "Active" || effectiveStatus === "Passed") &&
     status !== "submitting" &&
     status !== "polling";
 
@@ -123,6 +157,28 @@ export function ProposalActions({
         setTxHash(res.txHash);
         setStatus("confirmed");
         setStatusKey("actions.status.executed");
+      } else if (activeModalAction === "revoke") {
+        setStatus("simulating");
+        setStatusKey("actions.status.revoking");
+        const res = await revokeApproval(proposal.id, {
+          signerAddress: address,
+          contractId,
+          signerSetHash: proposal.signerSetHash,
+        });
+        setTxHash(res.txHash);
+        setStatus("confirmed");
+        setStatusKey("actions.status.revoked");
+      } else if (activeModalAction === "expire") {
+        setStatus("simulating");
+        setStatusKey("actions.status.expiring");
+        const res = await expireProposal(proposal.id, {
+          signerAddress: address,
+          contractId,
+          signerSetHash: proposal.signerSetHash,
+        });
+        setTxHash(res.txHash);
+        setStatus("confirmed");
+        setStatusKey("actions.status.expired");
       } else if (activeModalAction === "cancel") {
         setStatus("submitting");
         setStatusKey("actions.status.cancelling");
@@ -195,10 +251,50 @@ export function ProposalActions({
             setErrorMessage(null);
           }}
           className="btn text-sm px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold"
-          title={proposal.status !== "Passed" ? t("actions.titles.quorumRequired") : t("actions.titles.execute")}
+          title={
+            effectiveStatus !== "Passed"
+              ? t("actions.titles.quorumRequired")
+              : executionLocked
+                ? t("actions.titles.executionDelay")
+                : t("actions.titles.execute")
+          }
         >
           {t("execute")}
         </button>
+
+        {canRevoke && (
+          <button
+            type="button"
+            data-testid="btn-revoke-approval"
+            disabled={!canRevoke}
+            onClick={() => {
+              setActiveModalAction("revoke");
+              setStatus("idle");
+              setErrorMessage(null);
+            }}
+            className="btn-ghost text-sm px-4 py-2"
+            title={t("actions.titles.revoke")}
+          >
+            {t("revokeApproval")}
+          </button>
+        )}
+
+        {canExpire && (
+          <button
+            type="button"
+            data-testid="btn-expire-proposal"
+            disabled={!canExpire}
+            onClick={() => {
+              setActiveModalAction("expire");
+              setStatus("idle");
+              setErrorMessage(null);
+            }}
+            className="btn-ghost text-sm px-4 py-2 text-amber-400"
+            title={t("actions.titles.expire")}
+          >
+            {t("expireProposal")}
+          </button>
+        )}
 
         <button
           type="button"
@@ -215,6 +311,18 @@ export function ProposalActions({
           {t("cancel")}
         </button>
       </div>
+      {remainingLedgers > 0 && (
+        <p
+          className="text-xs text-amber-300"
+          data-testid="execution-delay-countdown"
+        >
+          {t("executionDelayCountdown", {
+            ledger: proposal.executableAt!.toLocaleString(),
+            ledgers: remainingLedgers,
+            seconds: remainingLedgers * 5,
+          })}
+        </p>
+      )}
 
       {/* Confirmation Modal */}
       {activeModalAction && (
@@ -260,7 +368,9 @@ export function ProposalActions({
                 )}
               </div>
 
-              {activeModalAction === "approve" && (
+              {(activeModalAction === "approve" ||
+                activeModalAction === "revoke" ||
+                activeModalAction === "expire") && (
                 <div className="rounded border border-teal-900/40 bg-teal-950/20 p-3 text-xs text-teal-300">
                   <p className="font-semibold mb-1">{t("domainBoundSecurity")}</p>
                   <p className="mut">{t("domainBoundSecurityDesc")}</p>
@@ -371,6 +481,7 @@ export function BatchProposalActions({
   const [status, setStatus] = useState<MultisigActionStatus>("idle");
   const [statusKey, setStatusKey] = useState<string | null>(null);
   const [executedCount, setExecutedCount] = useState<number>(0);
+  const [skippedProposalIds, setSkippedProposalIds] = useState<number[]>([]);
   const [limitExceeded, setLimitExceeded] = useState<boolean>(false);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -428,22 +539,27 @@ export function BatchProposalActions({
     setErrorMessage(null);
     setLimitExceeded(false);
     setTxHash(null);
+    setSkippedProposalIds([]);
     setStatus("submitting");
     setStatusKey("actions.status.batchSubmitting");
 
     try {
-      const selectedProposals = passedProposals.filter((p) => selectedIds.includes(p.id));
+      const selectedProposals = selectedIds
+        .map((id) => passedProposals.find((proposal) => proposal.id === id))
+        .filter((proposal): proposal is Proposal => Boolean(proposal));
       const hashes = selectedProposals.map((p) => p.payloadHash);
+      const proposalIds = selectedProposals.map((p) => p.id);
 
-      const res = await batchExecuteProposals(selectedIds, hashes, {
+      const res = await batchExecuteProposals(proposalIds, hashes, {
         signerAddress: address,
         contractId,
       });
 
       setTxHash(res.txHash);
-      setStatus("confirmed");
-      setExecutedCount(selectedIds.length);
-      setStatusKey("actions.status.batchExecuted");
+      setStatus(res.status === "skipped" ? "skipped" : "confirmed");
+      setExecutedCount(res.executedProposalIds.length);
+      setSkippedProposalIds(res.skippedProposalIds);
+      setStatusKey(res.executedProposalIds.length > 0 ? "actions.status.batchExecuted" : null);
       setSelectedIds([]);
 
       if (onRefresh) {
@@ -586,6 +702,17 @@ export function BatchProposalActions({
                 </div>
               )}
 
+              {skippedProposalIds.length > 0 && (
+                <p
+                  className="rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-xs text-amber-300"
+                  data-testid="batch-skipped-proposals"
+                >
+                  {t("actions.status.batchSkipped", {
+                    ids: skippedProposalIds.map((id) => `#${id}`).join(", "),
+                  })}
+                </p>
+              )}
+
               {(limitExceeded || errorMessage) && (
                 <div className="p-3 rounded-lg text-xs bg-red-950/40 text-red-300 border border-red-800">
                   <span className="font-semibold">{t("errorPrefix")}</span>
@@ -601,10 +728,10 @@ export function BatchProposalActions({
                 disabled={status === "submitting" || status === "polling"}
                 className="btn-ghost text-sm px-4 py-2"
               >
-                {status === "confirmed" ? t("close") : t("cancel")}
+                {status === "confirmed" || status === "skipped" ? t("close") : t("cancel")}
               </button>
 
-              {status !== "confirmed" && (
+              {status !== "confirmed" && status !== "skipped" && (
                 <button
                   type="button"
                   onClick={handleBatchExecute}

@@ -348,6 +348,13 @@ export function ProposalDetail({ id }: { id: number }) {
           </div>
 
           <div className="card p-4 space-y-2">
+            <span className="mut text-xs uppercase tracking-wide">{t("executionDelay")}</span>
+            <p className="font-semibold text-lg">
+              {t("executionDelayValue", { count: proposal.executionDelay ?? 0 })}
+            </p>
+          </div>
+
+          <div className="card p-4 space-y-2">
             <span className="mut text-xs uppercase tracking-wide">{t("payloadHashLabel")}</span>
             <p className="font-mono text-xs break-all text-slate-300">
               {proposal.payloadHash || "—"}
