@@ -325,8 +325,17 @@
       "healthFactor": "Health factor",
       "collateral": "Collateral",
       "debt": "Debt",
+      "remainingPrincipal": "Remaining principal",
+      "remainingInterest": "Remaining interest",
+      "remainingInterestEst": "Remaining interest (est.)",
       "warningLiquidation": "Caution: Projected health factor is close to liquidation (< 1.2).",
       "dangerLiquidation": "Action would put your position below minimum health factor (< 1.0) and risk liquidation."
+    },
+    "debtBreakdown": {
+      "principal": "Principal",
+      "accruedInterest": "Accrued interest (est.)",
+      "total": "Total debt",
+      "max": "Max"
     },
     "watchlist": {
       "starLabel": "Star {symbol}",

@@ -48,6 +48,12 @@ export type LendingPosition = {
   healthFactor: bigint;
 };
 
+export type DebtBreakdown = {
+  principal: bigint;
+  total: bigint;
+  accrued: bigint;
+};
+
 export const NETWORK_PASSPHRASE =
   config.networkPassphrase ?? (config.network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET);
 
@@ -109,6 +115,39 @@ export async function readPosition(address: string): Promise<LendingPosition> {
     new Address(address).toScVal(),
   ]);
   return decodePositionSummary(result);
+}
+
+function decodeBigIntField(native: unknown, field: string): bigint {
+  if (typeof native === "bigint" || typeof native === "number" || typeof native === "string") {
+    return BigInt(native);
+  }
+  if (typeof native === "object" && native !== null && field in native) {
+    const val = (native as Record<string, unknown>)[field];
+    if (typeof val === "bigint" || typeof val === "number" || typeof val === "string") {
+      return BigInt(val);
+    }
+  }
+  throw new Error(`The contract returned an invalid ${field} value.`);
+}
+
+/**
+ * Read a user's debt breakdown from the lending contract:
+ * - `principal` from `get_debt_position(user)`
+ * - `total` (principal + accrued interest) from `compute_debt_view(user)`
+ * - `accrued = max(0n, total - principal)`
+ */
+export async function readDebtBreakdown(address: string): Promise<DebtBreakdown> {
+  if (!isOnChainConfigured()) throw new Error("The lending contract is not configured.");
+  const rpcServer = server();
+  const userScVal = new Address(address).toScVal();
+  const [rawPrincipal, rawTotal] = await Promise.all([
+    simulateRead<unknown>(rpcServer, address, "get_debt_position", [userScVal]),
+    simulateRead<unknown>(rpcServer, address, "compute_debt_view", [userScVal]),
+  ]);
+  const principal = decodeBigIntField(rawPrincipal, "principal");
+  const total = decodeBigIntField(rawTotal, "total");
+  const accrued = total > principal ? total - principal : 0n;
+  return { principal, total, accrued };
 }
 
 /** Read the protocol minimum borrow amount (raw base units). */

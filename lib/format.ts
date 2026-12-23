@@ -35,7 +35,8 @@ export function formatTokenDisplay(
   amount: bigint,
   decimals = 7,
   symbol?: string,
-  maxFractionDigits = 2
+  maxFractionDigits = 2,
+  locale?: string
 ): string {
   const isNegative = amount < 0n;
   const absAmount = isNegative ? -amount : amount;
@@ -44,8 +45,18 @@ export function formatTokenDisplay(
   const integerPart = absAmount / divisor;
   const fractionalPart = absAmount % divisor;
 
-  // Format integer part with comma thousands separators
-  const intStr = integerPart.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const intStr = locale
+    ? new Intl.NumberFormat(locale, {
+        maximumFractionDigits: 0,
+        useGrouping: true,
+      }).format(integerPart)
+    : integerPart.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+  const decimalSeparator = locale
+    ? (new Intl.NumberFormat(locale)
+        .formatToParts(1.1)
+        .find((part) => part.type === "decimal")?.value ?? ".")
+    : ".";
 
   let result = intStr;
 
@@ -53,7 +64,7 @@ export function formatTokenDisplay(
     const fullFractionStr = fractionalPart.toString().padStart(decimals, "0");
     const roundedFraction = fullFractionStr.slice(0, maxFractionDigits).replace(/0+$/, "");
     if (roundedFraction.length > 0) {
-      result += `.${roundedFraction}`;
+      result += `${decimalSeparator}${roundedFraction}`;
     }
   }
 
