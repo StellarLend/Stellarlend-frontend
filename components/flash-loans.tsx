@@ -204,7 +204,7 @@ export default function FlashLoans() {
       </section>
 
       {paramsError && (
-        <p className="text-sm text-amber-300" role="alert">
+        <p className="break-words text-sm text-amber-300" role="alert">
           {paramsError} <button className="underline" onClick={() => void loadParams()}>{t("retry")}</button>
         </p>
       )}
@@ -237,7 +237,7 @@ export default function FlashLoans() {
         </div>
 
         {eventError && (
-          <div className="p-5 text-sm text-amber-300" role="alert">
+          <div className="p-5 text-sm text-amber-300 break-words" role="alert">
             {eventError} <button className="ml-2 underline" onClick={() => void loadEvents()}>{t("retry")}</button>
           </div>
         )}

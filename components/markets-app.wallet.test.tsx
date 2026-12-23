@@ -27,11 +27,14 @@ const NATIVE_BALANCE = {
   sellingLiabilities: "0",
 };
 
+const mockSignTransaction = vi.fn(async () => "signed-xdr");
+
 describe("MarketsApp Wallet balance column", () => {
   const mockAddTrustline = vi.fn().mockResolvedValue({ hash: "txhash123" });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSignTransaction.mockReset().mockResolvedValue("signed-xdr");
     // jsdom lacks matchMedia; openTrade reads it to decide whether to scroll the inline panel.
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
       matches: false,
@@ -64,6 +67,7 @@ describe("MarketsApp Wallet balance column", () => {
       disconnect: vi.fn(),
       refreshBalances: vi.fn(),
       addTrustline: mockAddTrustline,
+      signTransaction: mockSignTransaction,
     } as unknown as ReturnType<typeof walletModule.useWallet>);
 
     renderMarketsApp();
@@ -85,6 +89,7 @@ describe("MarketsApp Wallet balance column", () => {
       disconnect: vi.fn(),
       refreshBalances: vi.fn(),
       addTrustline: mockAddTrustline,
+      signTransaction: mockSignTransaction,
     } as unknown as ReturnType<typeof walletModule.useWallet>);
 
     renderMarketsApp();
@@ -121,6 +126,7 @@ describe("MarketsApp Wallet balance column", () => {
       disconnect: vi.fn(),
       refreshBalances: vi.fn(),
       addTrustline: mockAddTrustline,
+      signTransaction: mockSignTransaction,
     } as unknown as ReturnType<typeof walletModule.useWallet>);
 
     renderMarketsApp();
@@ -151,6 +157,7 @@ describe("MarketsApp Wallet balance column", () => {
       disconnect: vi.fn(),
       refreshBalances: vi.fn(),
       addTrustline: mockAddTrustline,
+      signTransaction: mockSignTransaction,
     } as unknown as ReturnType<typeof walletModule.useWallet>);
 
     renderMarketsApp();
@@ -178,6 +185,7 @@ describe("MarketsApp Wallet balance column", () => {
       disconnect: vi.fn(),
       refreshBalances: vi.fn(),
       addTrustline: mockAddTrustline,
+      signTransaction: mockSignTransaction,
     } as unknown as ReturnType<typeof walletModule.useWallet>);
 
     renderMarketsApp();
@@ -217,6 +225,7 @@ describe("MarketsApp Wallet balance column", () => {
       disconnect: vi.fn(),
       refreshBalances: vi.fn(),
       addTrustline,
+      signTransaction: mockSignTransaction,
     } as unknown as ReturnType<typeof walletModule.useWallet>);
 
     renderMarketsApp();

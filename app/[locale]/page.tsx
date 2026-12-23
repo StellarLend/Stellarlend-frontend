@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { HomePage } from "@/components/home-page";
+import { loadHomeInitialData } from "@/lib/home-data";
 import { buildMetadata } from "@/lib/site";
+
+// Read live protocol data per request; never fetch RPC at build time.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -26,5 +30,6 @@ export default async function Page({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  return <HomePage />;
+  const { initialMetrics, initialSolvency } = await loadHomeInitialData();
+  return <HomePage initialMetrics={initialMetrics} initialSolvency={initialSolvency} />;
 }

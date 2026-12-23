@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatDuration, shortenAddress } from "@/lib/format";
 import { explorer } from "@/lib/config";
-import { AUDIT_PAGE_SIZE, type Field, type GovernanceSnapshot } from "@/lib/governance";
+import { AUDIT_PAGE_SIZE, type Field, type GovernanceSnapshot, type UpgradeSnapshot } from "@/lib/governance";
+import { UpgradePanel } from "@/components/upgrade-panel";
+import type { UpgradeSigner } from "@/lib/upgrade";
 
 const explorerAccount = (address: string) => `https://stellar.expert/explorer/testnet/account/${address}`;
 
@@ -64,10 +66,16 @@ export function GovernanceView({
   snapshot,
   auditLimit = AUDIT_PAGE_SIZE,
   contractId,
+  upgradeSnapshot,
+  connectedAddress,
+  upgradeSigner,
 }: {
   snapshot: GovernanceSnapshot | null;
   auditLimit?: number;
   contractId?: string;
+  upgradeSnapshot?: UpgradeSnapshot | null;
+  connectedAddress?: string | null;
+  upgradeSigner?: UpgradeSigner;
 }) {
   const t = useTranslations("governance");
   const locale = useLocale();
@@ -160,6 +168,15 @@ export function GovernanceView({
             <Val label={t("fields.oracleKey")} f={s.oracle} render={addressOf} unavailable={unavailable} />
           </Card>
         </div>
+
+        {upgradeSnapshot && (
+          <UpgradePanel
+            snapshot={upgradeSnapshot}
+            contractId={contractId}
+            connectedAddress={connectedAddress}
+            signer={upgradeSigner}
+          />
+        )}
 
         <section aria-label={t("audit.title")}>
           <div className="mb-2 flex items-baseline justify-between gap-4">

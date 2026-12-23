@@ -13,10 +13,10 @@ interface OnboardingChecklistProps {
 
 export function OnboardingChecklist({ hasSupplied = false }: OnboardingChecklistProps) {
   const t = useTranslations("onboarding");
-  const { address, accountStatus, isFunding, fundError, fundAccount } = useWallet();
+  const { address, accountStatus, isFunding, fundError, fundAccount, activeWalletId, error: walletError } = useWallet();
 
   const [dismissed, setDismissed] = useState(false);
-  const [freighterInstalled, setFreighterInstalled] = useState<boolean | null>(null);
+  const [walletInstalled, setWalletInstalled] = useState<boolean | null>(null);
 
   // Check dismissal from localStorage
   useEffect(() => {
@@ -32,21 +32,31 @@ export function OnboardingChecklist({ hasSupplied = false }: OnboardingChecklist
     }
   }, []);
 
-  // Detect freighter
+  // Detect wallet installation by checking if the selected adapter is available
   useEffect(() => {
     let active = true;
-    import("@stellar/freighter-api")
-      .then((api) => api.isConnected())
-      .then((conn) => {
-        if (active) setFreighterInstalled(!!conn?.isConnected);
+    if (!activeWalletId) {
+      if (active) setWalletInstalled(false);
+      return;
+    }
+    // Dynamically load the wallet adapter and check availability
+    import("@/lib/wallets")
+      .then(({ getWalletAdapter }) => getWalletAdapter(activeWalletId))
+      .then((adapter) => {
+        if (active && adapter) {
+          return adapter.isAvailable().then((available) => {
+            if (active) setWalletInstalled(available);
+          });
+        }
+        if (active) setWalletInstalled(false);
       })
       .catch(() => {
-        if (active) setFreighterInstalled(false);
+        if (active) setWalletInstalled(false);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeWalletId]);
 
   const handleDismiss = () => {
     setDismissed(true);
@@ -73,9 +83,9 @@ export function OnboardingChecklist({ hasSupplied = false }: OnboardingChecklist
     {
       id: "installed",
       title: t("stepInstalled"),
-      done: freighterInstalled === true,
-      pending: freighterInstalled === null,
-      action: !freighterInstalled ? (
+      done: walletInstalled === true,
+      pending: walletInstalled === null,
+      action: !walletInstalled ? (
         <a
           href="https://www.freighter.app/"
           target="_blank"
@@ -191,7 +201,7 @@ export function OnboardingChecklist({ hasSupplied = false }: OnboardingChecklist
                   : "bg-neutral-800 text-neutral-400 border border-neutral-700"
               }`}
             >
-              {step.done ? "Γ£ô" : step.pending ? "ΓÇª" : "Γùï"}
+              {step.done ? "✔" : step.pending ? "⋯" : "✘"}
             </span>
             <span className={step.done ? "text-neutral-300 line-through opacity-80" : "text-neutral-200"}>
               {step.title}

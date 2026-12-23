@@ -1,11 +1,10 @@
 import {
   Address,
-  StrKey,
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "./config";
-import { MARKETS, type Market, type MarketSources } from "./markets";
+import { MARKETS, type Market, type MarketIsolation, type MarketSources } from "./markets";
 import { simulateRead } from "./soroban-read";
 
 export type OnChainAssetParams = {
@@ -47,14 +46,7 @@ export function decodeOption<T = unknown>(val: xdr.ScVal | undefined | null): T 
 
 /** Check if string is a valid Stellar contract or account StrKey */
 export function isValidAssetAddress(addr: string | undefined | null): boolean {
-  if (!addr || typeof addr !== "string") return false;
-  const trimmed = addr.trim();
-  if (trimmed.length === 0) return false;
-  try {
-    return StrKey.isValidContract(trimmed) || StrKey.isValidEd25519PublicKey(trimmed);
-  } catch {
-    return false;
-  }
+  return isContractId(addr) || isAccountId(addr);
 }
 
 /**
@@ -103,6 +95,96 @@ export async function simulateReadCall<T = unknown>(
 }
 
 /**
+ * Decode a Soroban Option<IsolationConfig> native value.
+ * Returns undefined for None/null/undefined or invalid configs.
+ */
+export function decodeIsolationConfig(raw: unknown): { ceiling: bigint } | undefined {
+  if (raw === null || raw === undefined || typeof raw !== "object") {
+    return undefined;
+  }
+  const obj = raw as Record<string, unknown>;
+  const rawCeiling =
+    obj.debt_ceiling ?? obj.debtCeiling ?? obj.ceiling ?? obj.max_debt ?? obj.maxDebt;
+  if (rawCeiling === null || rawCeiling === undefined) {
+    return undefined;
+  }
+  try {
+    const ceiling = BigInt(rawCeiling.toString());
+    if (ceiling < BigInt(0)) return undefined;
+    return { ceiling };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Compute isolation ceiling utilisation percentage (0–100 integer).
+ * Returns 0 when ceiling <= 0n.
+ */
+export function getIsolationUtilizationPercent(isolation: MarketIsolation): number {
+  if (isolation.ceiling <= BigInt(0)) return 0;
+  if (isolation.debt <= BigInt(0)) return 0;
+  if (isolation.debt >= isolation.ceiling) return 100;
+  return Number((isolation.debt * BigInt(100)) / isolation.ceiling);
+}
+
+/**
+ * Compute remaining isolation debt capacity (ceiling - debt, clamped to 0n).
+ */
+export function getIsolationRemaining(isolation: MarketIsolation): bigint {
+  if (isolation.ceiling <= isolation.debt) return BigInt(0);
+  return isolation.ceiling - isolation.debt;
+}
+
+/**
+ * Returns true if borrowing `amount` base units would exceed the isolation ceiling.
+ */
+export function exceedsIsolationCeiling(
+  isolation: MarketIsolation | undefined | null,
+  amount: bigint
+): boolean {
+  if (!isolation) return false;
+  return amount > getIsolationRemaining(isolation);
+}
+
+/**
+ * Read isolation config (`get_asset_isolation`) and current isolated debt (`get_isolation_debt`)
+ * for a single asset. Returns `undefined` if the asset address is missing/invalid or not isolated.
+ */
+export async function readAssetIsolation(
+  asset: string | undefined | null,
+  lendingId: string = config.lendingId
+): Promise<MarketIsolation | undefined> {
+  if (!asset || !isValidAssetAddress(asset) || !lendingId || !isValidAssetAddress(lendingId)) {
+    return undefined;
+  }
+  try {
+    const scAddress = Address.fromString(asset).toScVal();
+    const [configRes, debtRes] = await Promise.allSettled([
+      simulateReadCall<unknown>(lendingId, "get_asset_isolation", [scAddress]),
+      simulateReadCall<bigint | number | string>(lendingId, "get_isolation_debt", [scAddress]),
+    ]);
+    if (configRes.status !== "fulfilled") return undefined;
+    const decoded = decodeIsolationConfig(configRes.value);
+    if (!decoded) return undefined;
+
+    let debt = BigInt(0);
+    if (debtRes.status === "fulfilled" && debtRes.value !== null && debtRes.value !== undefined) {
+      try {
+        const parsed = BigInt(debtRes.value.toString());
+        if (parsed >= BigInt(0)) debt = parsed;
+      } catch {
+        debt = BigInt(0);
+      }
+    }
+
+    return { ceiling: decoded.ceiling, debt };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Merges on-chain state into a base Market model.
  * Chain-sourced parameters override demo parameters.
  */
@@ -112,7 +194,8 @@ export function mergeMarketParams(
   globalDepositCap: bigint | null | undefined,
   globalMinBorrow: bigint | null | undefined,
   globalLiqThresholdBps: number | null | undefined,
-  currentDepositBaseUnits?: bigint | null
+  currentDepositBaseUnits?: bigint | null,
+  isolation?: MarketIsolation
 ): Market {
   const sources: MarketSources = {
     ltv: "demo",
@@ -157,6 +240,10 @@ export function mergeMarketParams(
     sources.depositCapRemaining = "chain";
   }
 
+  if (isolation) {
+    sources.isolation = "chain";
+  }
+
   return {
     ...base,
     ltv: bpsToPercent(ltvBps) / 100,
@@ -166,6 +253,7 @@ export function mergeMarketParams(
     borrowCap,
     depositCapRemaining,
     minBorrow,
+    ...(isolation ? { isolation } : {}),
     sources,
   };
 }
@@ -208,13 +296,18 @@ export async function fetchLiveMarketParams(markets: Market[] = MARKETS): Promis
       markets.map(async (m) => {
         const address = config.marketAssets[m.symbol] || m.address;
         if (!address || !isValidAssetAddress(address)) {
-          return { symbol: m.symbol, params: null };
+          return { symbol: m.symbol, params: null, isolation: undefined };
         }
         try {
           const scAddress = Address.fromString(address).toScVal();
-          const rawParams = await simulateReadCall<any>(lendingId, "get_asset_params", [scAddress]);
+          const [rawParamsRes, isolationRes] = await Promise.allSettled([
+            simulateReadCall<any>(lendingId, "get_asset_params", [scAddress]),
+            readAssetIsolation(address, lendingId),
+          ]);
+          const rawParams = rawParamsRes.status === "fulfilled" ? rawParamsRes.value : null;
+          const isolation = isolationRes.status === "fulfilled" ? isolationRes.value : undefined;
           if (!rawParams) {
-            return { symbol: m.symbol, params: null };
+            return { symbol: m.symbol, params: null, isolation };
           }
           const assetParams: OnChainAssetParams = {
             asset: rawParams.asset ?? address,
@@ -225,23 +318,26 @@ export async function fetchLiveMarketParams(markets: Market[] = MARKETS): Promis
             borrowCap: BigInt(rawParams.borrow_cap ?? rawParams.borrowCap ?? 0),
             active: Boolean(rawParams.active ?? true),
           };
-          return { symbol: m.symbol, params: assetParams };
+          return { symbol: m.symbol, params: assetParams, isolation };
         } catch {
-          return { symbol: m.symbol, params: null };
+          return { symbol: m.symbol, params: null, isolation: undefined };
         }
       })
     );
 
     const assetParamsBySymbol = new Map<string, OnChainAssetParams | null>();
+    const isolationBySymbol = new Map<string, MarketIsolation | undefined>();
     for (const res of assetCalls) {
       if (res.status === "fulfilled") {
         assetParamsBySymbol.set(res.value.symbol, res.value.params);
+        isolationBySymbol.set(res.value.symbol, res.value.isolation);
       }
     }
 
     return markets.map((m) => {
       const assetParams = assetParamsBySymbol.get(m.symbol) ?? null;
-      return mergeMarketParams(m, assetParams, globalCap, globalMinBorrow, globalLiq, null);
+      const isolation = isolationBySymbol.get(m.symbol);
+      return mergeMarketParams(m, assetParams, globalCap, globalMinBorrow, globalLiq, null, isolation);
     });
   } catch {
     return markets.map((m) => mergeMarketParams(m, null, null, null, null, null));

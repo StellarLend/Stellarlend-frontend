@@ -19,6 +19,7 @@ playwright/.cache/
 
 # next.js
 /.next/
+/.next-onchain/
 /out/
 
 # production
