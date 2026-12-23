@@ -47,6 +47,16 @@ export type LendingPosition = {
   healthFactor: bigint;
 };
 
+export type LendingSigner = (
+  xdr: string,
+  options: { networkPassphrase: string },
+) => Promise<{ signedTxXdr?: string; error?: { message: string } | null }>;
+
+export type SubmitLendingActionOptions = {
+  /** Optional custom signer (e.g. keypair-backed signer for integration tests). Defaults to Freighter. */
+  signer?: LendingSigner;
+};
+
 export const NETWORK_PASSPHRASE =
   config.networkPassphrase ?? (config.network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET);
 
@@ -146,6 +156,7 @@ export async function submitLendingAction(
   action: LendingAction,
   amount: bigint,
   onUpdate?: (tx: LendingTx) => void,
+  options?: SubmitLendingActionOptions,
 ): Promise<LendingTx> {
   const notify = (tx: LendingTx) => {
     onUpdate?.(tx);
@@ -160,16 +171,22 @@ export async function submitLendingAction(
   }
 
   try {
-    const freighter = await import("@stellar/freighter-api");
-    const network = await freighter.getNetwork();
-    if (network.error) return notify(decoded("failed", network.error.message));
-    if (network.networkPassphrase !== NETWORK_PASSPHRASE) {
-      return notify(
-        decoded(
-          "failed",
-          `Freighter is on ${network.network ?? "an unknown network"}. Switch to Stellar testnet before signing.`,
-        ),
-      );
+    let signTransaction: LendingSigner;
+    if (options?.signer) {
+      signTransaction = options.signer;
+    } else {
+      const freighter = await import("@stellar/freighter-api");
+      const network = await freighter.getNetwork();
+      if (network.error) return notify(decoded("failed", network.error.message));
+      if (network.networkPassphrase !== NETWORK_PASSPHRASE) {
+        return notify(
+          decoded(
+            "failed",
+            `Freighter is on ${network.network ?? "an unknown network"}. Switch to Stellar testnet before signing.`,
+          ),
+        );
+      }
+      signTransaction = (xdr, opts) => freighter.signTransaction(xdr, opts);
     }
 
     const rpcServer = server();
@@ -194,11 +211,11 @@ export async function submitLendingAction(
     }
     const prepared = await rpcServer.prepareTransaction(transaction);
     notify({ status: "pending", hash: null, error: null });
-    const signed = await freighter.signTransaction(prepared.toXDR(), {
+    const signed = await signTransaction(prepared.toXDR(), {
       networkPassphrase: NETWORK_PASSPHRASE,
     });
     if (signed.error) return notify(failed(signed.error.message));
-    if (!signed.signedTxXdr) return notify(decoded("failed", "Freighter did not return a signed transaction."));
+    if (!signed.signedTxXdr) return notify(decoded("failed", "Signer did not return a signed transaction."));
 
     const signedTx = TransactionBuilder.fromXDR(signed.signedTxXdr, NETWORK_PASSPHRASE);
     const submitted = await rpcServer.sendTransaction(signedTx);
