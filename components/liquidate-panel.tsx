@@ -244,7 +244,7 @@ export default function LiquidatePanel() {
               setAddressError(null);
             }}
             placeholder={t("borrowerPlaceholder")}
-            className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
+            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
             aria-describedby={addressError ? "borrower-error" : undefined}
             aria-invalid={addressError ? "true" : undefined}
           />
@@ -302,7 +302,7 @@ export default function LiquidatePanel() {
               value={repayInput}
               onChange={handleRepayChange}
               placeholder={t("repayPlaceholder")}
-              className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
+              className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
               aria-describedby={amountError ? "repay-error" : undefined}
               aria-invalid={amountError ? "true" : undefined}
             />
