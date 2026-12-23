@@ -8,6 +8,7 @@
     "github": "GitHub",
     "switchLocale": "ES",
     "flashLoans": "Flash loans",
+    "bridge": "Bridge",
     "governance": "Governance",
     "amm": "AMM",
     "vesting": "Vesting",
@@ -431,6 +432,7 @@
         "NEXT_PUBLIC_LENDING_CONTRACT_ID": "Deployed StellarLend lending contract ID.",
         "NEXT_PUBLIC_ORACLE_CONTRACT_ID": "Oracle contract ID for asset pricing.",
         "NEXT_PUBLIC_TOKEN_CONTRACT_ID": "Default token contract ID.",
+        "NEXT_PUBLIC_BRIDGE_CONTRACT_ID": "Optional bridge contract ID for read-only bridge status.",
         "NEXT_PUBLIC_MULTISIG_CONTRACT_ID": "Multisig contract ID for treasury operations.",
         "NEXT_PUBLIC_VESTING_CONTRACT_ID": "Vesting contract ID for token grant schedules and claims.",
         "NEXT_PUBLIC_AMM_CONTRACT_ID": "AMM liquidity pool contract ID.",
@@ -654,6 +656,34 @@
       "withdraw": "Withdraw",
       "repay": "Repay",
       "liquidate": "Liquidate"
+    }
+  },
+  "bridge": {
+    "heading": "Bridge Status",
+    "notConfigured": "Bridge contract is not configured. Set NEXT_PUBLIC_BRIDGE_CONTRACT_ID to view on-chain bridge status.",
+    "contract": "Contract:",
+    "unavailable": "unavailable",
+    "notSet": "Not set",
+    "tokens": "{amount} tokens",
+    "noTokensConfigured": "No asset contracts configured.",
+    "underQuorum": {
+      "title": "Under quorum",
+      "description": "Only {active} active validators are available, which is below the effective threshold of {threshold}."
+    },
+    "cards": {
+      "quorum": "Validators & Quorum",
+      "windows": "Rate Windows",
+      "roles": "Roles",
+      "escrowed": "Escrowed Balances"
+    },
+    "fields": {
+      "activeValidators": "Active validators",
+      "effectiveThreshold": "Effective threshold",
+      "epoch": "Current epoch",
+      "inboundWindowRemaining": "Inbound window remaining",
+      "outboundWindowRemaining": "Outbound window remaining",
+      "admin": "Admin",
+      "guardian": "Guardian"
     }
   },
   "governance": {
@@ -954,6 +984,10 @@
     "governance": {
       "title": "Governance - StellarLend",
       "description": "Track StellarLend governance state, risk configuration, and the on-chain audit log."
+    },
+    "bridge": {
+      "title": "Bridge Status - StellarLend",
+      "description": "Read-only bridge health status showing active validators, quorum threshold, epoch, rate windows, roles, and escrowed balances."
     },
     "adminEmergency": {
       "title": "Emergency Administration - StellarLend",

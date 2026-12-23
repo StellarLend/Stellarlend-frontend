@@ -8,6 +8,7 @@
     "github": "GitHub",
     "switchLocale": "EN",
     "flashLoans": "Préstamos flash",
+    "bridge": "Puente",
     "governance": "Gobernanza",
     "amm": "AMM",
     "vesting": "Vesting",
@@ -431,6 +432,7 @@
         "NEXT_PUBLIC_LENDING_CONTRACT_ID": "ID del contrato de préstamos StellarLend desplegado.",
         "NEXT_PUBLIC_ORACLE_CONTRACT_ID": "ID del contrato de oráculo para precios de activos.",
         "NEXT_PUBLIC_TOKEN_CONTRACT_ID": "ID del contrato de token por defecto.",
+        "NEXT_PUBLIC_BRIDGE_CONTRACT_ID": "ID opcional del contrato puente para estado de solo lectura.",
         "NEXT_PUBLIC_MULTISIG_CONTRACT_ID": "ID del contrato multifirma para operaciones de tesorería.",
         "NEXT_PUBLIC_VESTING_CONTRACT_ID": "ID del contrato de vesting para calendarios y reclamos de tokens.",
         "NEXT_PUBLIC_AMM_CONTRACT_ID": "ID del contrato del pool de liquidez AMM.",
@@ -654,6 +656,34 @@
       "withdraw": "Retirar",
       "repay": "Pagar",
       "liquidate": "Liquidar"
+    }
+  },
+  "bridge": {
+    "heading": "Estado del Puente",
+    "notConfigured": "El contrato puente no está configurado. Define NEXT_PUBLIC_BRIDGE_CONTRACT_ID para ver el estado en cadena.",
+    "contract": "Contrato:",
+    "unavailable": "no disponible",
+    "notSet": "No definido",
+    "tokens": "{amount} tokens",
+    "noTokensConfigured": "No hay contratos de activos configurados.",
+    "underQuorum": {
+      "title": "Bajo quórum",
+      "description": "Solo hay {active} validadores activos disponibles, por debajo del umbral efectivo de {threshold}."
+    },
+    "cards": {
+      "quorum": "Validadores y Quórum",
+      "windows": "Ventanas de Tasa",
+      "roles": "Roles",
+      "escrowed": "Saldos en Custodia"
+    },
+    "fields": {
+      "activeValidators": "Validadores activos",
+      "effectiveThreshold": "Umbral efectivo",
+      "epoch": "Época actual",
+      "inboundWindowRemaining": "Ventana entrante restante",
+      "outboundWindowRemaining": "Ventana saliente restante",
+      "admin": "Administrador",
+      "guardian": "Guardián"
     }
   },
   "governance": {
@@ -939,6 +969,10 @@
     "governance": {
       "title": "Gobernanza - StellarLend",
       "description": "Consulta el estado de gobernanza de StellarLend, la configuración de riesgos y el registro de auditoría en la cadena."
+    },
+    "bridge": {
+      "title": "Estado del Puente - StellarLend",
+      "description": "Estado de salud del puente de solo lectura con validadores activos, umbral de quórum, época, ventanas de tasa, roles y saldos en custodia."
     },
     "adminEmergency": {
       "title": "Administración de emergencia - StellarLend",
