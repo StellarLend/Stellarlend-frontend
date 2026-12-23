@@ -198,6 +198,7 @@ export default function LiquidityPanel() {
           ),
         { slippageBps },
       const kind = tab === "add" ? "addLiquidity" : "removeLiquidity";
+      const kind = tab === "add" ? "addLiquidity" : "removeLiquidity";
       );
       track({
         hash,
