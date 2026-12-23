@@ -4,6 +4,7 @@ import { apiRateLimiter, getClientIp } from "@/lib/api/rate-limit";
 import { errorResponse, jsonResponse, mapApiError, withRequestId } from "@/lib/api/response";
 import {
   MARKETS_CACHE_CONTROL,
+  MarketsResponseSchema,
   type MarketsResponse,
 } from "@/lib/api/schema";
 
@@ -42,8 +43,23 @@ export const GET = withRequestId(async (request: Request, _context: unknown, req
       fetchedAt: snapshot.fetchedAt,
     };
 
+    let responseBody: MarketsResponse = body;
+    if (process.env.NODE_ENV !== "production") {
+      const parsed = MarketsResponseSchema.safeParse(body);
+      if (!parsed.success) {
+        return errorResponse(
+          "UPSTREAM_ERROR",
+          "Upstream market data failed validation",
+          502,
+          {},
+          requestId,
+        );
+      }
+      responseBody = parsed.data;
+    }
+
     return jsonResponse(
-      body,
+      responseBody,
       200,
       MARKETS_CACHE_CONTROL,
       request,

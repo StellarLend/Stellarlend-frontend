@@ -1,10 +1,16 @@
 // @vitest-environment node
 
 import { describe, expect, it, vi } from "vitest";
-import { ApiClientError, fetchPosition, fetchProtocol } from "./client";
+import {
+  ApiClientError,
+  fetchMarkets,
+  fetchPosition,
+  fetchProtocol,
+} from "./client";
 import {
   ApiErrorBodySchema,
   DecimalStringSchema,
+  MarketsResponseSchema,
   PositionResponseSchema,
   ProtocolResponseSchema,
 } from "./schema";
@@ -23,6 +29,24 @@ const VALID_POSITION_PAYLOAD = {
   collateral: "2000",
   debt: "500",
   healthFactor: "8000",
+  fetchedAt: "2026-10-19T12:00:00.000Z",
+};
+const README_MARKETS_PAYLOAD = {
+  markets: [
+    {
+      symbol: "XLM",
+      name: "Stellar Lumens",
+      supplyApy: 3.4,
+      borrowApy: 6.1,
+      utilizationBps: "4440",
+      supplyCap: "0",
+      borrowCap: "0",
+      oraclePrice: "1200000",
+      ltvBps: 7000,
+      liqThresholdBps: 8000,
+      active: true,
+    },
+  ],
   fetchedAt: "2026-10-19T12:00:00.000Z",
 };
 
@@ -62,6 +86,23 @@ describe("API zod schemas", () => {
       error: { code: "UPSTREAM_RPC_ERROR", message: "RPC failed" },
     });
   });
+
+  it("parses the documented markets README example", () => {
+    expect(MarketsResponseSchema.parse(README_MARKETS_PAYLOAD)).toEqual(
+      README_MARKETS_PAYLOAD,
+    );
+  });
+
+  it("rejects markets payloads with numeric cap fields", () => {
+    const malformed = {
+      ...README_MARKETS_PAYLOAD,
+      markets: [
+        { ...README_MARKETS_PAYLOAD.markets[0], supplyCap: 0 },
+      ],
+    };
+
+    expect(() => MarketsResponseSchema.parse(malformed)).toThrow();
+  });
 });
 
 describe("API client", () => {
@@ -91,6 +132,37 @@ describe("API client", () => {
       expect.objectContaining({ method: "GET" }),
     );
     expect(result).toEqual(VALID_POSITION_PAYLOAD);
+  });
+
+  it("fetches and parses markets", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(mockJsonResponse(README_MARKETS_PAYLOAD));
+
+    const result = await fetchMarkets({ fetchImpl });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "/api/v1/markets",
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(result).toEqual(README_MARKETS_PAYLOAD);
+  });
+
+  it("throws ApiClientError with INVALID_RESPONSE when a markets payload has numeric supplyCap", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      mockJsonResponse({
+        ...README_MARKETS_PAYLOAD,
+        markets: [
+          { ...README_MARKETS_PAYLOAD.markets[0], supplyCap: 0 },
+        ],
+      }),
+    );
+
+    await expect(fetchMarkets({ fetchImpl })).rejects.toMatchObject({
+      name: "ApiClientError",
+      code: "INVALID_RESPONSE",
+      status: 200,
+    });
   });
 
   it("throws ApiClientError with INVALID_RESPONSE when a required field is missing", async () => {
