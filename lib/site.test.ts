@@ -86,20 +86,13 @@ describe("buildMetadata", () => {
         locale: locale === "es" ? "es_ES" : "en_US",
         alternateLocale: [locale === "es" ? "en_US" : "es_ES"],
       });
-      expect(metadata.openGraph).toHaveProperty("images", [
-        {
-          url: "https://example.com/images/herogradient.png",
-          width: 2880,
-          height: 1042,
-          alt: title,
-        },
-      ]);
+      expect(metadata.openGraph).not.toHaveProperty("images");
       expect(metadata.twitter).toEqual({
         card: "summary_large_image",
         title,
         description,
-        images: ["https://example.com/images/herogradient.png"],
       });
+      expect(JSON.stringify(metadata)).not.toContain("herogradient.png");
     },
   );
 
