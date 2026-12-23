@@ -149,6 +149,7 @@ Reference: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#
 | `NEXT_PUBLIC_SITE_URL` | Public site URL |
 | `NEXT_PUBLIC_CSP_REPORT_URI` | Optional CSP violation reporting endpoint |
 | `NEXT_PUBLIC_ERROR_ENDPOINT` | Optional client error reporting endpoint |
+| `NEXT_PUBLIC_ERROR_SAMPLE_RATE` | Optional client error reporting sample rate (0 to 1) |
 | `NEXT_PUBLIC_ORACLE_MAX_AGE_SECONDS` | Optional testnet maximum oracle price age in seconds |
 | `NEXT_PUBLIC_USDC_ISSUER` | Optional USDC testnet asset issuer override |
 | `NEXT_PUBLIC_EURC_ISSUER` | Optional EURC testnet asset issuer override |
