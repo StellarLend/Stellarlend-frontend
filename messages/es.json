@@ -765,6 +765,26 @@
         "expired": "Expirado",
         "unknown": "Desconocido"
       }
+    },
+    "propose": {
+      "title": "Proponer cambio",
+      "subtitle": "Redacta un cambio de parámetros de riesgo como propuesta multifirma con validación de límites y vista previa decodificada.",
+      "setterLabel": "Método setter",
+      "valueLabel": "Nuevo valor",
+      "invalidJson": "Los parámetros de tasa deben ser un objeto JSON válido.",
+      "diffTitle": "Diferencia antes / después",
+      "noChanges": "Sin cambios respecto al estado actual.",
+      "previewTitle": "Vista previa del payload decodificado",
+      "methodLabel": "Método",
+      "previewUnavailable": "Vista previa no disponible.",
+      "readOnlyBadge": "Vista previa de solo lectura",
+      "checkingSigner": "Comprobando estado de firmante...",
+      "nonSignerNotice": "Solo los firmantes multifirma registrados pueden enviar propuestas.",
+      "submit": "Enviar propuesta",
+      "submitting": "Enviando...",
+      "submitted": "Propuesta enviada al contrato multifirma.",
+      "viewProposal": "Ver propuesta #{id}",
+      "viewMultisig": "Ver propuestas multifirma"
     }
   },
   "amm": {

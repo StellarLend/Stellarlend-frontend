@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import en from "@/messages/en.json";
@@ -9,6 +9,10 @@ import type { GovernanceSnapshot, UpgradeSnapshot } from "@/lib/governance";
 const mockApproveUpgrade = vi.fn().mockResolvedValue({ txHash: "TXHASH1234567890", status: "confirmed" });
 vi.mock("@/lib/upgrade", () => ({
   approveUpgrade: (...args: unknown[]) => mockApproveUpgrade(...args),
+}));
+
+vi.mock("@/components/wallet", () => ({
+  useWallet: () => ({ address: null }),
 }));
 
 const ok = <T,>(value: T) => ({ ok: true as const, value });
@@ -184,5 +188,34 @@ describe("GovernanceView", () => {
         });
       });
     });
+  });
+
+  it("hides propose form when multisig contract is not configured", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <GovernanceView snapshot={snapshot} multisigContractId="" />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByTestId("param-change-form")).toBeNull();
+  });
+
+  it("shows diff old → new and no submit button for non-signer", () => {
+    const CONTRACT = "CC4A6A46O2KQA7KEMOFK3TQ4YRSLCJ4ZP26SQWXIKNF4DTEX3BOL2HF6";
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <GovernanceView
+          snapshot={snapshot}
+          contractId={CONTRACT}
+          multisigContractId={CONTRACT}
+          signerStatus={false}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByTestId("param-change-form")).toBeTruthy();
+    const input = screen.getByLabelText("New value");
+    fireEvent.change(input, { target: { value: "2000000000" } });
+    expect(screen.getByText(/1000000000 → 2000000000/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Submit proposal" })).toBeNull();
   });
 });
