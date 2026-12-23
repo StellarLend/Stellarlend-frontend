@@ -5,11 +5,11 @@ import {
   Contract,
   rpc,
   scValToNative,
-  StrKey,
   TransactionBuilder,
   type xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { isAccountId, isContractId } from "@/lib/stellar-address";
 import { MARKETS } from "@/lib/markets";
 import { ContractNotConfiguredError, UpstreamRpcError } from "./errors";
 
@@ -159,14 +159,7 @@ function isValidStellarAddress(address: string | undefined): address is string {
   if (!address) return false;
   const trimmed = address.trim();
   if (!trimmed) return false;
-  try {
-    return (
-      StrKey.isValidContract(trimmed) ||
-      StrKey.isValidEd25519PublicKey(trimmed)
-    );
-  } catch {
-    return false;
-  }
+  return isContractId(trimmed) || isAccountId(trimmed);
 }
 
 function toOptionalBigInt(value: unknown, fallback: bigint): bigint {

@@ -208,6 +208,7 @@
       "demoSource": "Precio demo",
       "updatedAgo": "Actualizado {time}",
       "justNow": "hace un momento",
+      "clockSkew": "Desfase de reloj: la marca temporal del oráculo está adelantada respecto al libro mayor.",
       "staleWarning": "Precio obsoleto (>1h): los nuevos préstamos y liquidaciones fallarán.",
       "futureWarning": "Marca temporal futura: el contrato rechaza marcas temporales posteriores al cierre del libro mayor.",
       "bounds": "Límites",
@@ -330,8 +331,17 @@
       "healthFactor": "Factor de salud",
       "collateral": "Colateral",
       "debt": "Deuda",
+      "remainingPrincipal": "Principal restante",
+      "remainingInterest": "Interés restante",
+      "remainingInterestEst": "Interés restante (est.)",
       "warningLiquidation": "Atención: El factor de salud proyectado está cerca de la liquidación (< 1,2).",
       "dangerLiquidation": "Esta acción pondría tu posición por debajo del factor de salud mínimo (< 1,0) y arriesga la liquidación."
+    },
+    "debtBreakdown": {
+      "principal": "Principal",
+      "accruedInterest": "Interés acumulado (est.)",
+      "total": "Deuda total",
+      "max": "Máx"
     },
     "actions": "Acciones",
     "ltv": "LTV",

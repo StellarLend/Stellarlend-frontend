@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   networkPassphrase: "testnet-passphrase" as string,
   simulationError: "" as string,
   position: { collateral: 50_000_000n, debt: 20_000_000n, health_factor: 20_000n } as Record<string, unknown>,
+  debtPrincipal: 20_000_000n as unknown,
+  debtTotal: 21_500_000n as unknown,
   signResult: "signed-xdr" as string,
   transactionResult: "SUCCESS" as "SUCCESS" | "FAILED" | "NOT_FOUND",
   sendTransaction: vi.fn(async (_transaction: unknown) => ({ hash: "test-hash", status: "PENDING" })),
@@ -39,6 +41,8 @@ vi.mock("@stellar/stellar-sdk", () => {
       async simulateTransaction(tx: { operation: { method: string } }) {
         if (mocks.simulationError) return { error: mocks.simulationError };
         if (tx.operation.method === "get_position") return { result: { retval: { value: mocks.position } } };
+        if (tx.operation.method === "get_debt_position") return { result: { retval: { value: mocks.debtPrincipal } } };
+        if (tx.operation.method === "compute_debt_view") return { result: { retval: { value: mocks.debtTotal } } };
         return { result: { retval: { value: 0n } } };
       }
       async prepareTransaction(tx: { toXDR: () => string }) { return tx; }
@@ -79,6 +83,7 @@ vi.mock("@/lib/config", () => ({
 import {
   HEALTH_FACTOR_NO_DEBT,
   normaliseHealthFactor,
+  readDebtBreakdown,
   readMinBorrow,
   readPosition,
   submitLendingAction,
@@ -92,6 +97,8 @@ describe("lending client", () => {
     mocks.networkPassphrase = "testnet-passphrase";
     mocks.simulationError = "";
     mocks.position = { collateral: 50_000_000n, debt: 20_000_000n, health_factor: 20_000n };
+    mocks.debtPrincipal = 20_000_000n;
+    mocks.debtTotal = 21_500_000n;
     mocks.signResult = "signed-xdr";
     mocks.signTransaction.mockReset().mockImplementation(async () => mocks.signResult);
     mocks.sendTransaction.mockReset().mockResolvedValue({ hash: "test-hash", status: "PENDING" });
@@ -101,6 +108,30 @@ describe("lending client", () => {
   it("decodes a position into exact base-unit bigints", async () => {
     const position = await readPosition("GUSER");
     expect(position).toEqual({ collateral: 50_000_000n, debt: 20_000_000n, healthFactor: 20_000n });
+  });
+
+  it("reads debt breakdown from get_debt_position and compute_debt_view", async () => {
+    const breakdown = await readDebtBreakdown("GUSER");
+    expect(breakdown).toEqual({
+      principal: 20_000_000n,
+      total: 21_500_000n,
+      accrued: 1_500_000n,
+    });
+    expect(mocks.operations.map((o) => o.method)).toEqual([
+      "get_debt_position",
+      "compute_debt_view",
+    ]);
+  });
+
+  it("clamps accrued interest to 0 when total < principal", async () => {
+    mocks.debtPrincipal = 25_000_000n;
+    mocks.debtTotal = 20_000_000n;
+    const breakdown = await readDebtBreakdown("GUSER");
+    expect(breakdown).toEqual({
+      principal: 25_000_000n,
+      total: 20_000_000n,
+      accrued: 0n,
+    });
   });
 
   it("decodes the no-debt sentinel into null health", () => {

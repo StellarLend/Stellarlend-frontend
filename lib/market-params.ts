@@ -1,10 +1,10 @@
 import {
   Address,
-  StrKey,
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "./config";
+import { isAccountId, isContractId } from "./stellar-address";
 import { MARKETS, type Market, type MarketSources } from "./markets";
 import { simulateRead } from "./soroban-read";
 
@@ -47,14 +47,7 @@ export function decodeOption<T = unknown>(val: xdr.ScVal | undefined | null): T 
 
 /** Check if string is a valid Stellar contract or account StrKey */
 export function isValidAssetAddress(addr: string | undefined | null): boolean {
-  if (!addr || typeof addr !== "string") return false;
-  const trimmed = addr.trim();
-  if (trimmed.length === 0) return false;
-  try {
-    return StrKey.isValidContract(trimmed) || StrKey.isValidEd25519PublicKey(trimmed);
-  } catch {
-    return false;
-  }
+  return isContractId(addr) || isAccountId(addr);
 }
 
 /**
