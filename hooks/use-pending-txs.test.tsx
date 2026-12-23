@@ -264,6 +264,65 @@ describe("usePendingTxs – cross-tab storage event", () => {
     expect(key).toContain(NET);
     expect(key).toContain(ADDR);
   });
+
+  it("only one of two hook instances polls, and the other shows confirmed via storage event", async () => {
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "shared", status: "pending" })]);
+    mockPoll.mockResolvedValue(successResponse());
+
+    const tabA = renderHook(() => usePendingTxs({ address: ADDR }));
+    const tabB = renderHook(() => usePendingTxs({ address: ADDR }));
+
+    await waitFor(() =>
+      expect(
+        tabA.result.current.entries.find((e) => e.hash === "shared")?.status,
+      ).toBe("confirmed"),
+    );
+    // Only one tab ever polled the hash.
+    expect(mockPoll).toHaveBeenCalledTimes(1);
+
+    // Simulate the browser delivering the storage event to the other tab.
+    const key = pendingTxStorageKey(NET, ADDR);
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key,
+          newValue: localStorage.getItem(key),
+        }),
+      );
+    });
+
+    await waitFor(() =>
+      expect(
+        tabB.result.current.entries.find((e) => e.hash === "shared")?.status,
+      ).toBe("confirmed"),
+    );
+    expect(mockPoll).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes over a stale polling lock after 10s of fake time", async () => {
+    vi.useFakeTimers();
+    mockPoll.mockReturnValue(new Promise(() => {}));
+
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h1", status: "pending" })]);
+    // Simulate another tab holding a fresh polling lock.
+    const key = pendingTxStorageKey(NET, ADDR);
+    const payload = JSON.parse(localStorage.getItem(key)!);
+    payload.txs[0].pollingTab = "other-tab";
+    payload.txs[0].pollingHeartbeatAt = Date.now();
+    localStorage.setItem(key, JSON.stringify(payload));
+
+    renderHook(() => usePendingTxs({ address: ADDR }));
+
+    // Fresh lock → this tab does not poll yet.
+    expect(mockPoll).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+
+    // Stale lock → taken over and polling starts.
+    expect(mockPoll).toHaveBeenCalledWith("h1", expect.any(Object));
+  });
 });
 
 describe("usePendingTxs – abort on unmount", () => {
