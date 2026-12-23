@@ -208,6 +208,7 @@
       "demoSource": "Precio demo",
       "updatedAgo": "Actualizado {time}",
       "justNow": "hace un momento",
+      "clockSkew": "Desfase de reloj: la marca temporal del oráculo está adelantada respecto al libro mayor.",
       "staleWarning": "Precio obsoleto (>1h): los nuevos préstamos y liquidaciones fallarán.",
       "futureWarning": "Marca temporal futura: el contrato rechaza marcas temporales posteriores al cierre del libro mayor.",
       "bounds": "Límites",
