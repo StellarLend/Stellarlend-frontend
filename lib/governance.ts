@@ -1,6 +1,7 @@
-import { Networks, nativeToScVal, type xdr } from "@stellar/stellar-sdk";
+import { Address, Networks, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { simulateRead } from "@/lib/soroban-read";
+import type { InvokeContractArgInput } from "@/lib/multisig/actions";
 
 /** Result of a single read: a value or an "unavailable" marker (failed getter). */
 export type Field<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -161,6 +162,139 @@ export function decodeAuditEntries(raw: unknown): AuditLogEntry[] {
   return attachAuditDiffs(entries);
 }
 
+export type UpgradeStatus =
+  | "pending"
+  | "approved"
+  | "executed"
+  | "cancelled"
+  | "expired"
+  | "unknown";
+
+export type UpgradeProposal = {
+  id: number;
+  status: UpgradeStatus;
+  approvals: string[];
+  cancelled: boolean;
+};
+
+export type UpgradeSnapshot = {
+  currentVersion: Field<number>;
+  currentWasmHash: Field<string>;
+  requiredApprovals: Field<number>;
+  approvers: Field<string[]>;
+  minUpgradeDelayLedgers: Field<number>;
+  proposals: Field<UpgradeProposal[]>;
+};
+
+export const MAX_UPGRADE_PROPOSAL_PROBE = 20;
+
+export function decodeHexHash(raw: unknown): string {
+  if (raw instanceof Uint8Array) {
+    return Array.from(raw, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  if (typeof raw === "string") {
+    return raw.replace(/^0x/i, "").toLowerCase();
+  }
+  if (Array.isArray(raw) && raw.every((v) => typeof v === "number")) {
+    return raw.map((b) => (b & 0xff).toString(16).padStart(2, "0")).join("");
+  }
+  throw new Error("Invalid WASM hash");
+}
+
+export function decodeUpgradeStatus(raw: unknown): UpgradeStatus {
+  let key: string | null = null;
+  if (typeof raw === "string") {
+    key = raw.toLowerCase();
+  } else if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === "string") {
+    key = raw[0].toLowerCase();
+  } else if (raw && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    if (typeof obj.tag === "string") {
+      key = obj.tag.toLowerCase();
+    } else if (typeof obj.status === "string") {
+      key = obj.status.toLowerCase();
+    } else {
+      const firstKey = Object.keys(obj)[0];
+      if (firstKey) key = firstKey.toLowerCase();
+    }
+  }
+
+  switch (key) {
+    case "pending":
+    case "proposed":
+      return "pending";
+    case "approved":
+    case "ready":
+      return "approved";
+    case "executed":
+      return "executed";
+    case "cancelled":
+    case "canceled":
+      return "cancelled";
+    case "expired":
+      return "expired";
+    default:
+      return "unknown";
+  }
+}
+
+export function decodeUpgradeApprovals(raw: unknown): string[] {
+  if (!Array.isArray(raw)) throw new Error("Invalid approvals list");
+  return raw.map(String);
+}
+
+/**
+ * Reads contract upgrade state and discovers proposals by probing IDs from 1
+ * until `upgrade_status(proposal_id)` errors (bounded by `maxProposals`).
+ */
+export async function getUpgradeSnapshot(
+  read: ContractReader,
+  maxProposals = MAX_UPGRADE_PROPOSAL_PROBE,
+): Promise<UpgradeSnapshot> {
+  const [currentVersion, currentWasmHash, requiredApprovals, approvers, minUpgradeDelayLedgers] =
+    await Promise.all([
+      settle(read("current_version"), toNum),
+      settle(read("current_wasm_hash"), decodeHexHash),
+      settle(read("get_required_approvals"), toNum),
+      settle(read("get_upgrade_approvers"), decodeUpgradeApprovals),
+      settle(read("get_min_upgrade_delay_ledgers"), toNum),
+    ]);
+
+  const proposals: UpgradeProposal[] = [];
+  for (let id = 1; id <= maxProposals; id++) {
+    const idArg = [nativeToScVal(id, { type: "u64" })];
+    let rawStatus: unknown;
+    try {
+      rawStatus = await read("upgrade_status", idArg);
+    } catch {
+      break;
+    }
+
+    const [approvalsRes, cancelledRes] = await Promise.all([
+      settle(read("get_proposal_approvals", idArg), decodeUpgradeApprovals),
+      settle(read("is_upgrade_proposal_cancelled", idArg), Boolean),
+    ]);
+
+    const status = decodeUpgradeStatus(rawStatus);
+    const cancelled = cancelledRes.ok ? cancelledRes.value : status === "cancelled";
+    proposals.push({
+      id,
+      status: cancelled ? "cancelled" : status,
+      approvals: approvalsRes.ok ? approvalsRes.value : [],
+      cancelled,
+    });
+  }
+
+  return {
+    currentVersion,
+    currentWasmHash,
+    requiredApprovals,
+    approvers,
+    minUpgradeDelayLedgers,
+    proposals: { ok: true, value: proposals },
+  };
+}
+
 /**
  * Reads every governance getter concurrently (fixed number of calls, audit
  * log fetched in a single call). One failing read only marks that field.
@@ -182,4 +316,190 @@ export async function getGovernanceSnapshot(read: ContractReader, auditLimit = A
       settle(read("get_governance_audit_entries", [nativeToScVal(auditLimit, { type: "u32" })]), decodeAuditEntries),
     ]);
   return { admin, guardian, oracle, minBorrow, depositCap, borrowCap, closeFactorBps, liquidationThresholdBps, liquidationIncentiveBps, rateParams, maxFlashBps, audit };
+}
+
+export const PARAM_CHANGE_SETTERS = [
+  "set_rate_params",
+  "set_deposit_cap",
+  "set_min_borrow",
+  "set_liquidation_threshold_bps",
+  "set_close_factor_bps",
+  "set_liquidation_incentive_bps",
+] as const;
+
+export type ParamChangeSetter = (typeof PARAM_CHANGE_SETTERS)[number];
+
+export type ParamChangeProposal = {
+  target: string;
+  method: ParamChangeSetter;
+  args: InvokeContractArgInput[];
+  scValArgs: xdr.ScVal[];
+  actionScVal: xdr.ScVal;
+  diff: ParamDiff[];
+};
+
+const BPS_MIN = 0;
+const BPS_MAX = 10_000;
+
+function toUtf8Bytes(str: string): Uint8Array {
+  return new Uint8Array(new TextEncoder().encode(str));
+}
+
+function assertValidBps(value: number, label: string): number {
+  if (!Number.isInteger(value) || value < BPS_MIN || value > BPS_MAX) {
+    throw new Error(`${label} must be an integer between ${BPS_MIN} and ${BPS_MAX} bps.`);
+  }
+  return value;
+}
+
+function parseNonNegativeBigInt(raw: bigint | number | string, label: string): bigint {
+  let val: bigint;
+  if (typeof raw === "bigint") {
+    val = raw;
+  } else if (typeof raw === "number") {
+    if (!Number.isInteger(raw)) {
+      throw new Error(`${label} must be a non-negative integer.`);
+    }
+    val = BigInt(raw);
+  } else {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      throw new Error(`${label} must be a non-negative integer.`);
+    }
+    val = BigInt(trimmed);
+  }
+  if (val < 0n) {
+    throw new Error(`${label} must be >= 0.`);
+  }
+  return val;
+}
+
+function getCurrentLtvBps(current: Partial<GovernanceSnapshot> & { ltvBps?: number }): number | null {
+  if (typeof current.ltvBps === "number" && Number.isFinite(current.ltvBps)) {
+    return current.ltvBps;
+  }
+  if (current.rateParams?.ok && "ltv_bps" in current.rateParams.value) {
+    const v = Number(current.rateParams.value.ltv_bps);
+    if (Number.isFinite(v)) return v;
+  }
+  return null;
+}
+
+/**
+ * Validates risk-parameter inputs against contract bounds, computes a before/after
+ * diff using `diffParams`, and encodes the exact Soroban InvokeContract payload.
+ */
+export function buildParamChangeProposal(
+  setter: ParamChangeSetter,
+  current: Partial<GovernanceSnapshot> & { ltvBps?: number },
+  next: Record<string, bigint | number | string>,
+  target: string = config.lendingId,
+  locale = "en"
+): ParamChangeProposal {
+  let prevMap: Record<string, bigint | number> | null = null;
+  let nextMap: Record<string, bigint | number> = {};
+  let args: InvokeContractArgInput[] = [];
+  let scValArgs: xdr.ScVal[] = [];
+
+  switch (setter) {
+    case "set_deposit_cap": {
+      const nextCap = parseNonNegativeBigInt(next.deposit_cap ?? next.value ?? "", "deposit_cap");
+      prevMap = current.depositCap?.ok ? { deposit_cap: current.depositCap.value } : null;
+      nextMap = { deposit_cap: nextCap };
+      args = [{ type: "amount", value: nextCap.toString(), decimals: 0 }];
+      scValArgs = [nativeToScVal(nextCap, { type: "i128" })];
+      break;
+    }
+    case "set_min_borrow": {
+      const nextMin = parseNonNegativeBigInt(next.min_borrow ?? next.value ?? "", "min_borrow");
+      prevMap = current.minBorrow?.ok ? { min_borrow: current.minBorrow.value } : null;
+      nextMap = { min_borrow: nextMin };
+      args = [{ type: "amount", value: nextMin.toString(), decimals: 0 }];
+      scValArgs = [nativeToScVal(nextMin, { type: "i128" })];
+      break;
+    }
+    case "set_liquidation_threshold_bps": {
+      const rawVal = next.liquidation_threshold_bps ?? next.value;
+      const numVal = typeof rawVal === "bigint" ? Number(rawVal) : Number(rawVal);
+      const valid = assertValidBps(numVal, "liquidation_threshold_bps");
+      const currentLtv = getCurrentLtvBps(current);
+      if (currentLtv !== null && valid <= currentLtv) {
+        throw new Error(
+          `liquidation_threshold_bps (${valid}) must be greater than current LTV (${currentLtv} bps).`
+        );
+      }
+      prevMap = current.liquidationThresholdBps?.ok
+        ? { liquidation_threshold_bps: current.liquidationThresholdBps.value }
+        : null;
+      nextMap = { liquidation_threshold_bps: valid };
+      args = [{ type: "u32", value: valid }];
+      scValArgs = [xdr.ScVal.scvU32(valid)];
+      break;
+    }
+    case "set_close_factor_bps": {
+      const rawVal = next.close_factor_bps ?? next.value;
+      const numVal = typeof rawVal === "bigint" ? Number(rawVal) : Number(rawVal);
+      const valid = assertValidBps(numVal, "close_factor_bps");
+      prevMap = current.closeFactorBps?.ok ? { close_factor_bps: current.closeFactorBps.value } : null;
+      nextMap = { close_factor_bps: valid };
+      args = [{ type: "u32", value: valid }];
+      scValArgs = [xdr.ScVal.scvU32(valid)];
+      break;
+    }
+    case "set_liquidation_incentive_bps": {
+      const rawVal = next.liquidation_incentive_bps ?? next.value;
+      const numVal = typeof rawVal === "bigint" ? Number(rawVal) : Number(rawVal);
+      const valid = assertValidBps(numVal, "liquidation_incentive_bps");
+      prevMap = current.liquidationIncentiveBps?.ok
+        ? { liquidation_incentive_bps: current.liquidationIncentiveBps.value }
+        : null;
+      nextMap = { liquidation_incentive_bps: valid };
+      args = [{ type: "u32", value: valid }];
+      scValArgs = [xdr.ScVal.scvU32(valid)];
+      break;
+    }
+    case "set_rate_params": {
+      const entries = Object.entries(next);
+      if (entries.length === 0) {
+        throw new Error("set_rate_params requires at least one parameter.");
+      }
+      const normalized: Record<string, bigint | number> = {};
+      for (const [k, raw] of entries) {
+        if (k.endsWith("_bps")) {
+          const n = typeof raw === "bigint" ? Number(raw) : Number(raw);
+          normalized[k] = assertValidBps(n, k);
+        } else {
+          normalized[k] = parseNonNegativeBigInt(raw, k);
+        }
+      }
+      prevMap = current.rateParams?.ok ? current.rateParams.value : null;
+      nextMap = normalized;
+      scValArgs = [nativeToScVal(normalized)];
+      break;
+    }
+    default:
+      throw new Error(`Unsupported setter: ${String(setter)}`);
+  }
+
+  const diff = diffParams(prevMap, nextMap, locale);
+
+  const targetScVal = target
+    ? new Address(target).toScVal()
+    : xdr.ScVal.scvVoid();
+
+  const actionScVal = xdr.ScVal.scvVec([
+    xdr.ScVal.scvSymbol(toUtf8Bytes("InvokeContract") as any),
+    targetScVal,
+    xdr.ScVal.scvSymbol(toUtf8Bytes(setter) as any),
+    xdr.ScVal.scvVec(scValArgs),
+  ]);
+
+  return {
+    target,
+    method: setter,
+    args,
+    scValArgs,
+    actionScVal,
+    diff,
+  };
 }

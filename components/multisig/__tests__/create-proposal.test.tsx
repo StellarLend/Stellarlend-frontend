@@ -5,7 +5,8 @@ import { NextIntlClientProvider } from "next-intl";
 import messages from "@/messages/en.json";
 import esMessages from "@/messages/es.json";
 import { CreateProposal } from "../create-proposal";
-import { buildProposalArgs, createProposal, isSigner } from "@/lib/multisig/actions";
+import { buildProposalArgs, createProposal } from "@/lib/multisig/actions";
+import { isSigner } from "@/lib/multisig/reads";
 import { decodeScVal } from "@/lib/multisig/decode";
 
 const render = (ui: React.ReactElement, options?: any) =>
@@ -24,6 +25,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: mockPush,
   }),
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
 }));
 
 vi.mock("@/components/wallet", () => ({
@@ -34,11 +37,14 @@ vi.mock("@/components/wallet", () => ({
   })),
 }));
 
+vi.mock("@/lib/multisig/reads", () => ({
+  isSigner: vi.fn().mockResolvedValue(true),
+}));
+
 vi.mock("@/lib/multisig/actions", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/multisig/actions")>();
   return {
     ...actual,
-    isSigner: vi.fn().mockResolvedValue(true),
     createProposal: vi.fn().mockResolvedValue({
       txHash: "tx-create-123",
       status: "confirmed",

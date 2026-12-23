@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import fc from "fast-check";
 import { nativeToScVal } from "@stellar/stellar-sdk";
 import {
   BPS_DENOM,
@@ -273,5 +274,167 @@ describe("lib/rate-model — Soroban ScVal and object decoding", () => {
     const demo = buildDemoRateModelSnapshot(8_000n);
     expect(demo.diagnostics.target_rate_bps).toBe(1_700n);
     expect(demo.history.length).toBeGreaterThan(0);
+  });
+});
+
+describe("lib/rate-model — fast-check curve invariants", () => {
+  // fast-check includes the failing seed and counterexample in its error report.
+  const runs = { numRuns: 200 };
+
+  // Non-negative coefficients with rate_floor_bps <= rate_ceiling_bps.
+  const validParamsArb: fc.Arbitrary<RateParams> = fc
+    .record({
+      base_rate_bps: fc.bigInt({ min: 0n, max: 20_000n }),
+      kink_utilization_bps: fc.bigInt({ min: 0n, max: BPS_DENOM }),
+      multiplier_bps: fc.bigInt({ min: 0n, max: 80_000n }),
+      jump_multiplier_bps: fc.bigInt({ min: 0n, max: 100_000n }),
+    })
+    .chain((core) =>
+      fc
+        .record({
+          rate_floor_bps: fc.bigInt({ min: 0n, max: 10_000n }),
+          floorSpan: fc.bigInt({ min: 0n, max: 100_000n }),
+          max_rate_change_per_ledger_bps: fc.bigInt({ min: 0n, max: I128_MAX }),
+          hysteresis_bps: fc.bigInt({ min: 0n, max: 100n }),
+          surcharge_kink_bps: fc.bigInt({ min: 0n, max: BPS_DENOM }),
+          surcharge_slope: fc.bigInt({ min: 0n, max: 100_000n }),
+        })
+        .map((extra) => ({
+          ...core,
+          rate_floor_bps: extra.rate_floor_bps,
+          rate_ceiling_bps: extra.rate_floor_bps + extra.floorSpan,
+          max_rate_change_per_ledger_bps: extra.max_rate_change_per_ledger_bps,
+          hysteresis_bps: extra.hysteresis_bps,
+          surcharge_kink_bps: extra.surcharge_kink_bps,
+          surcharge_slope: extra.surcharge_slope,
+        })),
+    );
+
+  it("borrowRateBps is monotonically non-decreasing in utilization over [0, 10000]", () => {
+    fc.assert(
+      fc.property(
+        validParamsArb,
+        fc.array(fc.bigInt({ min: 0n, max: BPS_DENOM }), { maxLength: 50 }),
+        (params, randomUtils) => {
+          const grid: bigint[] = [];
+          for (let u = 0n; u <= BPS_DENOM; u += 100n) grid.push(u);
+          const kink = params.kink_utilization_bps;
+          for (const offset of [-1n, 1n]) {
+            const u = kink + offset;
+            if (u >= 0n && u <= BPS_DENOM) grid.push(u);
+          }
+          const utils = [...grid, ...randomUtils].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+          let prev = borrowRateBps(0n, params);
+          for (const u of utils) {
+            const rate = borrowRateBps(u, params);
+            expect(rate >= prev).toBe(true);
+            prev = rate;
+          }
+        },
+      ),
+      runs,
+    );
+  });
+
+  it("rate at the kink equals base + slope1 and is continuous across it within 1 bps", () => {
+    const kinkParamsArb: fc.Arbitrary<RateParams> = fc
+      .record({
+        base_rate_bps: fc.bigInt({ min: 0n, max: 100_000n }),
+        kink_utilization_bps: fc.bigInt({ min: 0n, max: 9_999n }),
+        multiplier_bps: fc.bigInt({ min: 0n, max: BPS_DENOM }),
+        jump_multiplier_bps: fc.bigInt({ min: 0n, max: BPS_DENOM }),
+      })
+      .chain((core) => {
+        const kinkRate = core.base_rate_bps + (core.kink_utilization_bps * core.multiplier_bps) / BPS_DENOM;
+        return fc
+          .record({
+            floorOffset: fc.bigInt({ min: 0n, max: kinkRate }),
+            ceilingSpan: fc.bigInt({ min: 1n, max: 20_000n }),
+            surchargeSlope: fc.bigInt({ min: 0n, max: 100_000n }),
+          })
+          .map((extra) => ({
+            ...core,
+            rate_floor_bps: kinkRate - extra.floorOffset,
+            rate_ceiling_bps: kinkRate + extra.ceilingSpan,
+            max_rate_change_per_ledger_bps: I128_MAX,
+            hysteresis_bps: 0n,
+            surcharge_kink_bps: core.kink_utilization_bps + 1n,
+            surcharge_slope: extra.surchargeSlope,
+          }));
+      });
+
+    fc.assert(
+      fc.property(kinkParamsArb, (params) => {
+        const kink = params.kink_utilization_bps;
+        const slope1 = (kink * params.multiplier_bps) / BPS_DENOM;
+        const atKink = borrowRateBps(kink, params);
+        expect(atKink).toBe(params.base_rate_bps + slope1);
+
+        const atKinkPlusOne = borrowRateBps(kink + 1n, params);
+        expect(atKinkPlusOne - atKink).toBeGreaterThanOrEqual(0n);
+        expect(atKinkPlusOne - atKink).toBeLessThanOrEqual(1n);
+
+        if (kink > 0n) {
+          const atKinkMinusOne = borrowRateBps(kink - 1n, params);
+          expect(atKink - atKinkMinusOne).toBeGreaterThanOrEqual(0n);
+          expect(atKink - atKinkMinusOne).toBeLessThanOrEqual(1n);
+        }
+      }),
+      runs,
+    );
+  });
+
+  it("clamps the result to the configured floor and ceiling", () => {
+    fc.assert(
+      fc.property(validParamsArb, fc.bigInt({ min: 0n, max: BPS_DENOM }), (params, util) => {
+        const rate = borrowRateBps(util, params);
+        expect(rate >= params.rate_floor_bps).toBe(true);
+        expect(rate <= params.rate_ceiling_bps).toBe(true);
+      }),
+      runs,
+    );
+  });
+
+  it("sampleBorrowRateCurve returns strictly increasing samples including 0, the kink and 10000", () => {
+    fc.assert(
+      fc.property(validParamsArb, fc.bigInt({ min: 50n, max: 2_500n }), (params, step) => {
+        const curve = sampleBorrowRateCurve(params, step);
+        const utils = curve.map((point) => point.utilizationBps);
+
+        expect(utils[0]).toBe(0n);
+        expect(utils[utils.length - 1]).toBe(BPS_DENOM);
+        expect(utils).toContain(params.kink_utilization_bps);
+        for (let i = 1; i < utils.length; i += 1) {
+          expect(utils[i] > utils[i - 1]).toBe(true);
+        }
+        for (const point of curve) {
+          expect(point.borrowRateBps).toBe(borrowRateBps(point.utilizationBps, params));
+        }
+      }),
+      runs,
+    );
+  });
+
+  it("decodeRateParams round-trips arbitrary valid param objects", () => {
+    const bigNonNegative = fc.bigInt({ min: 0n, max: 1n << 200n });
+    const rawParamsArb: fc.Arbitrary<RateParams> = fc.record({
+      base_rate_bps: bigNonNegative,
+      kink_utilization_bps: bigNonNegative,
+      multiplier_bps: bigNonNegative,
+      jump_multiplier_bps: bigNonNegative,
+      rate_floor_bps: bigNonNegative,
+      rate_ceiling_bps: bigNonNegative,
+      max_rate_change_per_ledger_bps: bigNonNegative,
+      hysteresis_bps: bigNonNegative,
+      surcharge_kink_bps: bigNonNegative,
+      surcharge_slope: bigNonNegative,
+    });
+
+    fc.assert(
+      fc.property(rawParamsArb, (params) => {
+        expect(decodeRateParams(params)).toEqual(params);
+      }),
+      runs,
+    );
   });
 });

@@ -108,6 +108,18 @@ describe("usePendingTxs – resume polling after remount", () => {
     renderHook(() => usePendingTxs({ address: ADDR }));
     expect(mockPoll).not.toHaveBeenCalled();
   });
+
+  it("resumes polling for a persisted swap entry on mount", async () => {
+    savePendingTxs(NET, ADDR, [
+      makeEntry({ hash: "swap-h1", action: "swap", asset: "XLM→USDC", status: "pending" }),
+    ]);
+    mockPoll.mockResolvedValue(successResponse());
+
+    renderHook(() => usePendingTxs({ address: ADDR }));
+
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
+    expect(mockPoll).toHaveBeenCalledWith("swap-h1", expect.any(Object));
+  });
 });
 
 describe("usePendingTxs – onSettled callback", () => {

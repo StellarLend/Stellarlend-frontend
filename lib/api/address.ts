@@ -1,7 +1,5 @@
-import { StrKey } from "@stellar/stellar-sdk";
-
-/** Returns true only for a valid Stellar ed25519 public key (G-address). */
-export function isValidGAddress(address: string): boolean {
-  if (typeof address !== "string") return false;
-  return StrKey.isValidEd25519PublicKey(address);
-}
+/**
+ * @deprecated Import isAccountId directly from "@/lib/stellar-address".
+ * This re-export is kept for one release to avoid churn.
+ */
+export { isAccountId as isValidGAddress } from "@/lib/stellar-address";
