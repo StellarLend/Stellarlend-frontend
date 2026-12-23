@@ -130,11 +130,15 @@ describe("lib/oracle", () => {
   describe("formatAge", () => {
     it("formats durations accurately", () => {
       expect(formatAge(null)).toBe("—");
-      expect(formatAge(-10)).toBe("in the future");
-      expect(formatAge(15)).toBe("15s ago");
-      expect(formatAge(120)).toBe("2m ago");
-      expect(formatAge(7200)).toBe("2h ago");
-      expect(formatAge(172800)).toBe("2d ago");
+      expect(formatAge(-10, "en")).toBe("in 10 seconds");
+      expect(formatAge(15, "en")).toBe("15 seconds ago");
+      expect(formatAge(120, "en")).toBe("2 minutes ago");
+      expect(formatAge(7200, "en")).toBe("2 hours ago");
+      expect(formatAge(172800, "en")).toBe("2 days ago");
+    });
+
+    it("formats durations in Spanish", () => {
+      expect(formatAge(300, "es")).toBe("hace 5 minutos");
     });
   });
 });

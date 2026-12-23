@@ -29,7 +29,9 @@ import { ContractNotConfiguredError } from "@/lib/api/errors";
 import {
   decodeBorrowerPosition,
   decodeLiquidationParams,
+  formatGraceCountdown,
   getBorrowerPosition,
+  getGracePeriodRemainingSeconds,
   getLiquidationParams,
   resetLiquidationParamsCache,
 } from "./liquidation";
@@ -226,5 +228,43 @@ describe("lib/liquidation readers", () => {
 
     expect(second).not.toBe(first);
     expect(mocks.simulateRead).toHaveBeenCalledTimes(8);
+  });
+
+  it("treats a missing on-chain unhealthy timestamp as no grace clock", async () => {
+    mocks.simulateRead.mockImplementation(async ({ method }: { method: string }) => {
+      if (method === "get_position") {
+        return { scVal: positionScVal(), native: null, latestLedger: 1 };
+      }
+      throw new Error("get_first_unhealthy_timestamp unavailable");
+    });
+
+    const position = await getBorrowerPosition(BORROWER);
+
+    expect(position.lastUpdateTimestamp).toBe(0);
+  });
+
+  it("computes the remaining grace window and formats the countdown", () => {
+    const position = {
+      collateralAmount: 2_000_000n,
+      debtAmount: 1_000_000n,
+      healthFactor: 8_000n,
+      lastUpdateTimestamp: 1_700_000_000,
+    };
+    const params = { gracePeriodSeconds: 300 };
+
+    expect(
+      getGracePeriodRemainingSeconds(position, params, 1_700_000_060),
+    ).toBe(240);
+    expect(formatGraceCountdown(240)).toBe("4:00");
+    expect(
+      getGracePeriodRemainingSeconds(position, params, 1_700_000_300),
+    ).toBe(0);
+    expect(
+      getGracePeriodRemainingSeconds(
+        { ...position, lastUpdateTimestamp: 0 },
+        params,
+        1_700_000_060,
+      ),
+    ).toBeNull();
   });
 });

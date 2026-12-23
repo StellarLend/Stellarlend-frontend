@@ -3,26 +3,43 @@
 import React from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { MARKETS, formatCompactCurrency, type Locale } from "@/lib/markets";
-import { fetchProtocol } from "@/lib/api/client";
-import type { ProtocolMetrics } from "@/lib/protocol";
+import type { ProtocolMetrics, SerializedProtocolMetrics } from "@/lib/protocol";
+import { ApiClientError, fetchProtocol } from "@/lib/api/client";
 import { formatTokenDisplay, formatPercentFromBps } from "@/lib/format";
 
+export type ProtocolStatsInitialMetrics = ProtocolMetrics | SerializedProtocolMetrics;
+
 export interface ProtocolStatsProps {
-  initialMetrics?: ProtocolMetrics | null;
+  initialMetrics?: ProtocolStatsInitialMetrics | null;
   pollIntervalMs?: number;
+}
+
+function toProtocolMetrics(input: ProtocolStatsInitialMetrics): ProtocolMetrics {
+  return {
+    totalSupply: BigInt(input.totalSupply),
+    totalBorrow: BigInt(input.totalBorrow),
+    utilizationBps: Number(input.utilizationBps),
+    ledger: input.ledger,
+  };
 }
 
 export function ProtocolStats({ initialMetrics = null, pollIntervalMs = 30_000 }: ProtocolStatsProps) {
   const locale = useLocale() as Locale;
   const t = useTranslations("home");
-  const [metrics, setMetrics] = React.useState<ProtocolMetrics | null>(initialMetrics);
-  const [isLoading, setIsLoading] = React.useState<boolean>(!initialMetrics);
+  const hasInitialMetrics = initialMetrics !== null;
+  const [metrics, setMetrics] = React.useState<ProtocolMetrics | null>(() =>
+    initialMetrics ? toProtocolMetrics(initialMetrics) : null,
+  );
+  const [isLoading, setIsLoading] = React.useState<boolean>(!hasInitialMetrics);
   const [isDemoFallback, setIsDemoFallback] = React.useState<boolean>(false);
+  const hasMetricsRef = React.useRef(hasInitialMetrics);
+  const nextAllowedAtRef = React.useRef<number>(0);
 
   React.useEffect(() => {
     let active = true;
 
     async function fetchMetrics() {
+      if (Date.now() < nextAllowedAtRef.current) return;
       try {
         const result = await fetchProtocol();
         if (!active) return;
@@ -32,10 +49,20 @@ export function ProtocolStats({ initialMetrics = null, pollIntervalMs = 30_000 }
           utilizationBps: Number(result.utilizationBps),
           ledger: result.ledger,
         });
+        hasMetricsRef.current = true;
         setIsDemoFallback(false);
-      } catch {
+      } catch (error) {
         if (!active) return;
-        setIsDemoFallback(true);
+        // A failed poll must not replace already-rendered live metrics with demo data.
+        if (!hasMetricsRef.current) {
+          setIsDemoFallback(true);
+        }
+        if (
+          error instanceof ApiClientError &&
+          error.retryAfterSec !== undefined
+        ) {
+          nextAllowedAtRef.current = Date.now() + error.retryAfterSec * 1000;
+        }
       } finally {
         if (active) {
           setIsLoading(false);
@@ -43,7 +70,9 @@ export function ProtocolStats({ initialMetrics = null, pollIntervalMs = 30_000 }
       }
     }
 
-    void fetchMetrics();
+    if (!hasInitialMetrics) {
+      void fetchMetrics();
+    }
 
     const intervalId = setInterval(() => {
       void fetchMetrics();
@@ -53,7 +82,7 @@ export function ProtocolStats({ initialMetrics = null, pollIntervalMs = 30_000 }
       active = false;
       clearInterval(intervalId);
     };
-  }, [pollIntervalMs]);
+  }, [pollIntervalMs, hasInitialMetrics]);
 
   const fallbackTvl = MARKETS.reduce((sum, market) => sum + market.totalSupply * market.price, 0);
   const fallbackBorrowed = MARKETS.reduce((sum, market) => sum + market.totalBorrow * market.price, 0);

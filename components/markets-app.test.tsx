@@ -13,6 +13,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: replaceMock }),
   usePathname: () => "/en/markets",
   useSearchParams: () => currentSearchParams,
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
 }));
 
 beforeEach(() => {

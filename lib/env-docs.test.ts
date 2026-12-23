@@ -24,14 +24,20 @@ function extractReadmeEnvKeys(readme: string): Set<string> {
 }
 
 function extractDocsPageEnvKeys(docsPage: string): Set<string> {
-  const titleIndex = docsPage.indexOf('title={t("env.title")}');
-  const sectionStart = docsPage.lastIndexOf("<Section", titleIndex);
-  const sectionEnd = docsPage.indexOf("</Section>", titleIndex);
-  if (titleIndex === -1 || sectionStart === -1 || sectionEnd === -1) {
-    throw new Error(`Could not find environment variables list in ${docsPagePath}`);
+  const listStart = docsPage.indexOf("const ENV_VARS = [");
+  const listEnd = docsPage.indexOf("];", listStart);
+  if (listStart === -1 || listEnd === -1) {
+    const titleIndex = docsPage.indexOf('title={t("env.title")}');
+    const sectionStart = docsPage.lastIndexOf("<Section", titleIndex);
+    const sectionEnd = docsPage.indexOf("</Section>", titleIndex);
+    if (titleIndex === -1 || sectionStart === -1 || sectionEnd === -1) {
+      throw new Error(`Could not find environment variables list in ${docsPagePath}`);
+    }
+    const section = docsPage.slice(sectionStart, sectionEnd);
+    return new Set([...section.matchAll(/"(NEXT_PUBLIC_[A-Z0-9_]+)"/g)].map((match) => match[1]));
   }
-  const section = docsPage.slice(sectionStart, sectionEnd);
-  return new Set([...section.matchAll(/"(NEXT_PUBLIC_[A-Z0-9_]+)"/g)].map((match) => match[1]));
+  const list = docsPage.slice(listStart, listEnd);
+  return new Set([...list.matchAll(/"(NEXT_PUBLIC_[A-Z0-9_]+)"/g)].map((match) => match[1]));
 }
 
 function getSourcePublicEnvVars(): Set<string> {

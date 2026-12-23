@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { isValidGAddress } from "@/lib/api/address";
@@ -10,16 +10,20 @@ import {
 } from "@/lib/amount";
 import { decodeContractError } from "@/lib/errors/decode";
 import {
+  formatGraceCountdown,
   getBorrowerPosition,
+  getGracePeriodRemainingSeconds,
   getLiquidationParams,
   isPositionLiquidatable,
   previewLiquidation,
+  submitLiquidation,
   type BorrowerPosition,
   type LiquidationParams,
   type LiquidationPreview,
 } from "@/lib/liquidation";
-import { executeLiquidation } from "@/lib/tx";
-import { txExplorer } from "@/lib/config";
+import { config, txExplorer } from "@/lib/config";
+import { getReferenceTime } from "@/lib/oracle";
+import { useOracleGuard } from "@/hooks/use-oracle-guard";
 import { queryKeys } from "@/lib/query-keys";
 import { useWallet } from "@/components/wallet";
 
@@ -93,14 +97,106 @@ export default function LiquidatePanel() {
     staleTime: 30_000,
   });
 
+  // ----- Ledger reference time query (used for the grace countdown) -----
+  const referenceTimeQuery = useQuery({
+    queryKey: ["oracle", "reference-time"],
+    queryFn: () => getReferenceTime(),
+    staleTime: 30_000,
+  });
+
+  const oracleGuard = useOracleGuard();
+  const oracleEvaluation = oracleGuard?.evaluate
+    ? oracleGuard.evaluate("liquidate")
+    : {
+        status: "fresh" as const,
+        reason: null,
+        blocked: false,
+        warning: false,
+        affectedAssetId: null,
+      };
+
+  const oracleBlocked =
+    oracleEvaluation.blocked ||
+    oracleEvaluation.status === "stale" ||
+    oracleEvaluation.status === "missing";
+
+  const oracleMessageKey =
+    oracleEvaluation.status === "stale"
+      ? "oracleStale"
+      : oracleEvaluation.status === "missing"
+        ? "oracleMissing"
+        : oracleEvaluation.status === "future"
+          ? "oracleFuture"
+          : oracleEvaluation.status === "out_of_bounds"
+            ? "oracleOutOfBounds"
+            : null;
+
   // Derived data
   const position = positionQuery.data ?? null;
   const params = paramsQuery.data ?? null;
 
+  const directLedgerTimeSeconds =
+    referenceTimeQuery.data?.source === "ledger"
+      ? referenceTimeQuery.data.timeSeconds
+      : undefined;
+  const hookReferenceTimeSeconds =
+    typeof oracleGuard?.referenceTimeSeconds === "number"
+      ? oracleGuard.referenceTimeSeconds
+      : undefined;
+  const ledgerTimeSeconds =
+    directLedgerTimeSeconds ??
+    hookReferenceTimeSeconds ??
+    referenceTimeQuery.data?.timeSeconds ??
+    null;
+
+  // Tick locally every second so the countdown stays live without re-reading RPC.
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  useEffect(() => {
+    setElapsedSeconds(0);
+    if (ledgerTimeSeconds === null) return;
+    const interval = setInterval(() => {
+      setElapsedSeconds((seconds) => seconds + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [ledgerTimeSeconds]);
+
+  const referenceTimeSeconds =
+    ledgerTimeSeconds !== null ? ledgerTimeSeconds + elapsedSeconds : null;
+
   const liquidatabilityCheck =
     position && params
-      ? isPositionLiquidatable(position, params)
+      ? isPositionLiquidatable(
+          position,
+          params,
+          referenceTimeSeconds !== null
+            ? referenceTimeSeconds * 1000
+            : Date.now(),
+        )
       : null;
+
+  const graceRemainingSeconds =
+    position && params && referenceTimeSeconds !== null
+      ? getGracePeriodRemainingSeconds(
+          position,
+          params,
+          referenceTimeSeconds,
+        )
+      : null;
+
+  const graceInProgress =
+    graceRemainingSeconds !== null && graceRemainingSeconds > 0;
+  const graceCountdown = graceInProgress
+    ? formatGraceCountdown(graceRemainingSeconds)
+    : null;
+
+  const inGraceFromCheck =
+    liquidatabilityCheck?.reason === "Position is in grace period";
+  const showRepaySection =
+    position !== null &&
+    params !== null &&
+    (liquidatabilityCheck?.liquidatable === true ||
+      graceInProgress ||
+      inGraceFromCheck);
 
   const maxRepay: bigint | null =
     position && params
@@ -164,6 +260,7 @@ export default function LiquidatePanel() {
 
   const handleSubmit = useCallback(async () => {
     if (!walletAddress || !submittedBorrower || !params || !position) return;
+    if (graceInProgress || oracleBlocked) return;
 
     const parsed = toBaseUnits(repayInput);
     if (!parsed.ok) {
@@ -180,19 +277,29 @@ export default function LiquidatePanel() {
     setTxHash(null);
 
     try {
-      const result = await executeLiquidation({
-        liquidator: walletAddress,
-        borrower: submittedBorrower,
-        // Debt / collateral asset addresses fall back to empty string; the
-        // contract uses them to identify assets — callers with a configured
-        // market should supply the correct contract IDs. Kept as a minimal
-        // working default for the UI scaffold.
-        debtAsset: "",
-        collateralAsset: "",
-        amount: parsed.value,
-        contractId: "",
-      });
+      const debtAsset =
+        config.marketAssets.USDC ||
+        config.marketAssets.XLM ||
+        Object.values(config.marketAssets).find(Boolean) ||
+        "";
+      const collateralAsset =
+        config.marketAssets.XLM ||
+        config.marketAssets.USDC ||
+        Object.values(config.marketAssets).find(Boolean) ||
+        "";
+
+      const result = await submitLiquidation(
+        {
+          liquidator: walletAddress,
+          borrower: submittedBorrower,
+          debtAsset,
+          collateralAsset,
+          amount: parsed.value,
+        },
+        signTransaction,
+      );
       setTxHash(result.hash);
+      await positionQuery.refetch();
     } catch (err) {
       const decoded = decodeContractError(err);
       setSubmitError(decoded.message);
@@ -206,6 +313,10 @@ export default function LiquidatePanel() {
     position,
     repayInput,
     maxRepay,
+    signTransaction,
+    positionQuery,
+    graceInProgress,
+    oracleBlocked,
     t,
   ]);
 
@@ -214,6 +325,8 @@ export default function LiquidatePanel() {
     !!walletAddress &&
     !!submittedBorrower &&
     liquidatabilityCheck?.liquidatable === true &&
+    !graceInProgress &&
+    !oracleBlocked &&
     repayInput !== "" &&
     amountError === null &&
     !submitting;
@@ -244,7 +357,7 @@ export default function LiquidatePanel() {
               setAddressError(null);
             }}
             placeholder={t("borrowerPlaceholder")}
-            className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
+            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
             aria-describedby={addressError ? "borrower-error" : undefined}
             aria-invalid={addressError ? "true" : undefined}
           />
@@ -281,16 +394,38 @@ export default function LiquidatePanel() {
           <PositionRow label={t("closeFactor")} value={bpsToPercent(params.closeFactorBps)} />
           <PositionRow label={t("incentive")} value={bpsToPercent(params.liquidationIncentiveBps)} />
 
-          {liquidatabilityCheck && !liquidatabilityCheck.liquidatable && (
-            <p role="status" className="mt-2 rounded-lg bg-green-900/30 border border-green-700/40 px-3 py-2 text-sm text-green-400">
-              {t("notLiquidatable")}
-            </p>
+          {liquidatabilityCheck &&
+            !liquidatabilityCheck.liquidatable &&
+            !graceInProgress && (
+              <p role="status" className="mt-2 rounded-lg bg-green-900/30 border border-green-700/40 px-3 py-2 text-sm text-green-400">
+                {t("notLiquidatable")}
+              </p>
+            )}
+
+          {graceInProgress && graceCountdown && (
+            <div
+              role="status"
+              className="mt-2 rounded-lg bg-amber-900/30 border border-amber-700/40 px-3 py-2 text-sm text-amber-400"
+            >
+              <p>{t("gracePeriodCountdown", { time: graceCountdown })}</p>
+              <p className="mt-1 text-xs">{t("gracePeriodBlocked")}</p>
+            </div>
           )}
         </section>
       )}
 
+      {/* Oracle guard warning */}
+      {oracleMessageKey && (
+        <p
+          role="alert"
+          className="rounded-xl border border-red-700/40 bg-red-900/20 px-4 py-3 text-sm text-red-400"
+        >
+          {t(oracleMessageKey)}
+        </p>
+      )}
+
       {/* Repay input + preview */}
-      {position && params && liquidatabilityCheck?.liquidatable && (
+      {showRepaySection && (
         <section className="rounded-xl border border-[var(--line)] p-4 space-y-3">
           <label className="block text-sm font-medium" htmlFor="repay-input">
             {t("repayLabel")}
@@ -302,7 +437,7 @@ export default function LiquidatePanel() {
               value={repayInput}
               onChange={handleRepayChange}
               placeholder={t("repayPlaceholder")}
-              className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
+              className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--acc)]"
               aria-describedby={amountError ? "repay-error" : undefined}
               aria-invalid={amountError ? "true" : undefined}
             />

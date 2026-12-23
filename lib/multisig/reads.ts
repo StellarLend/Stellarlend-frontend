@@ -96,6 +96,42 @@ export function isProposalNotFoundError(err: unknown): boolean {
 }
 
 /**
+ * Reads get_signers() from the multisig contract on-chain.
+ */
+export async function getSigners(
+  contractId: string = config.multisigId || config.lendingId,
+  rpcServer: rpc.Server = getRpcServer()
+): Promise<string[]> {
+  if (!contractId) return [];
+  try {
+    const res = await simulateRead({
+      contractId,
+      method: "get_signers",
+      args: [],
+      rpcServer,
+    });
+    if (Array.isArray(res.native)) {
+      return res.native.map(String);
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Verifies whether an address is an active registered signer.
+ */
+export async function isSigner(
+  address: string,
+  contractId: string = config.multisigId || config.lendingId,
+  rpcServer: rpc.Server = getRpcServer()
+): Promise<boolean> {
+  const signers = await getSigners(contractId, rpcServer);
+  return signers.includes(address);
+}
+
+/**
  * Retrieves multisig contract overview: threshold, signers list, signer set hash, and latest ledger sequence.
  */
 export async function getMultisigOverview(

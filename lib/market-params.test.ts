@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   bpsToPercent,
   computeDepositCapRemaining,
+  decodeIsolationConfig,
   decodeOption,
+  exceedsIsolationCeiling,
+  getIsolationRemaining,
+  getIsolationUtilizationPercent,
   isValidAssetAddress,
   mergeMarketParams,
   type OnChainAssetParams,
@@ -139,6 +143,40 @@ describe("lib/market-params", () => {
 
       expect(exactAmount >= minBorrow).toBe(true);
       expect(underByOne >= minBorrow).toBe(false);
+    });
+  });
+
+  describe("isolation mode", () => {
+    it("decodes None/null/undefined to undefined", () => {
+      expect(decodeIsolationConfig(null)).toBeUndefined();
+      expect(decodeIsolationConfig(undefined)).toBeUndefined();
+      expect(decodeIsolationConfig("not-an-object")).toBeUndefined();
+      expect(decodeIsolationConfig({})).toBeUndefined();
+    });
+
+    it("decodes IsolationConfig ceiling from snake_case and camelCase", () => {
+      expect(decodeIsolationConfig({ debt_ceiling: BigInt(500_000_000) })).toEqual({
+        ceiling: BigInt(500_000_000),
+      });
+      expect(decodeIsolationConfig({ debtCeiling: "1000000000" })).toEqual({
+        ceiling: BigInt(1_000_000_000),
+      });
+    });
+
+    it("computes remaining capacity and utilisation percent", () => {
+      const isolation = { ceiling: BigInt(1_000), debt: BigInt(250) };
+      expect(getIsolationRemaining(isolation)).toBe(BigInt(750));
+      expect(getIsolationUtilizationPercent(isolation)).toBe(25);
+      expect(getIsolationUtilizationPercent({ ceiling: BigInt(100), debt: BigInt(150) })).toBe(100);
+      expect(getIsolationUtilizationPercent({ ceiling: BigInt(0), debt: BigInt(0) })).toBe(0);
+    });
+
+    it("allows borrow at remaining ceiling and rejects remaining + 1 base units", () => {
+      const isolation = { ceiling: BigInt(1_000), debt: BigInt(400) };
+      const remaining = getIsolationRemaining(isolation); // 600
+      expect(exceedsIsolationCeiling(isolation, remaining)).toBe(false);
+      expect(exceedsIsolationCeiling(isolation, remaining + BigInt(1))).toBe(true);
+      expect(exceedsIsolationCeiling(undefined, BigInt(1_000_000))).toBe(false);
     });
   });
 });

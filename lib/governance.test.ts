@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { diffParams, getGovernanceSnapshot, type ContractReader } from "./governance";
+import { buildParamChangeProposal, diffParams, getGovernanceSnapshot, type ContractReader } from "./governance";
+import { decodeProposalAction } from "./multisig/decode";
 
 const ADMIN = "GADMINADMINADMINADMINADMINADMINADMINADMINADMINADMINADMINAD";
 const responses: Record<string, unknown> = {
@@ -84,6 +85,105 @@ describe("getGovernanceSnapshot", () => {
           direction: "unknown",
         },
       ]);
+    });
+  });
+
+  describe("getUpgradeSnapshot", () => {
+    it("decodes version, wasm hash, approvers, delay, and discovers proposals until error", async () => {
+      const upgradeReader: ContractReader = async (method, args) => {
+        switch (method) {
+          case "current_version":
+            return 2;
+          case "current_wasm_hash":
+            return new Uint8Array([0xab, 0xcd, 0xef]);
+          case "get_required_approvals":
+            return 2;
+          case "get_upgrade_approvers":
+            return ["GAPPROVER1", "GAPPROVER2"];
+          case "get_min_upgrade_delay_ledgers":
+            return 17280;
+          case "upgrade_status":
+            if (args && args.length > 0 && args[0].switch().name === "scvU64" && args[0].u64().toString() === "1") {
+              return { Pending: true };
+            }
+            throw new Error("Proposal not found");
+          case "get_proposal_approvals":
+            return ["GAPPROVER1"];
+          case "is_upgrade_proposal_cancelled":
+            return false;
+          default:
+            throw new Error(`Unexpected method: ${method}`);
+        }
+      };
+
+      const snap = await getUpgradeSnapshot(upgradeReader);
+      expect(snap.currentVersion).toEqual({ ok: true, value: 2 });
+      expect(snap.currentWasmHash).toEqual({ ok: true, value: "abcdef" });
+      expect(snap.requiredApprovals).toEqual({ ok: true, value: 2 });
+      expect(snap.approvers).toEqual({ ok: true, value: ["GAPPROVER1", "GAPPROVER2"] });
+      expect(snap.minUpgradeDelayLedgers).toEqual({ ok: true, value: 17280 });
+      expect(snap.proposals).toEqual({
+        ok: true,
+        value: [{ id: 1, status: "pending", approvals: ["GAPPROVER1"], cancelled: false }],
+      });
+    });
+
+    it("decodes upgrade status variants and hex hashes", () => {
+      expect(decodeUpgradeStatus("Pending")).toBe("pending");
+      expect(decodeUpgradeStatus({ Approved: [] })).toBe("approved");
+      expect(decodeUpgradeStatus({ tag: "Executed" })).toBe("executed");
+      expect(decodeUpgradeStatus("Canceled")).toBe("cancelled");
+      expect(decodeUpgradeStatus("SomethingElse")).toBe("unknown");
+      expect(decodeHexHash("0xDEADBEEF")).toBe("deadbeef");
+    });
+  });
+
+  describe("buildParamChangeProposal", () => {
+    const CONTRACT = "CC4A6A46O2KQA7KEMOFK3TQ4YRSLCJ4ZP26SQWXIKNF4DTEX3BOL2HF6";
+
+    it("rejects set_liquidation_threshold_bps below current LTV", () => {
+      expect(() =>
+        buildParamChangeProposal(
+          "set_liquidation_threshold_bps",
+          {
+            liquidationThresholdBps: { ok: true, value: 8000 },
+            ltvBps: 7500,
+          },
+          { liquidation_threshold_bps: 7000 },
+          CONTRACT
+        )
+      ).toThrow(/must be greater than current LTV/);
+    });
+
+    it("builds valid set_deposit_cap args that decode back to the same values", () => {
+      const proposal = buildParamChangeProposal(
+        "set_deposit_cap",
+        { depositCap: { ok: true, value: 1_000_000n } },
+        { deposit_cap: 2_500_000n },
+        CONTRACT
+      );
+
+      expect(proposal.target).toBe(CONTRACT);
+      expect(proposal.method).toBe("set_deposit_cap");
+      expect(proposal.diff).toEqual([
+        {
+          field: "deposit_cap",
+          prev: 1_000_000n,
+          next: 2_500_000n,
+          prevFormatted: "1000000",
+          nextFormatted: "2500000",
+          direction: "increase",
+        },
+      ]);
+
+      const decoded = decodeProposalAction(proposal.actionScVal);
+      expect(decoded.kind).toBe("InvokeContract");
+      if (decoded.kind === "InvokeContract") {
+        expect(decoded.contract).toBe(CONTRACT);
+        expect(decoded.functionName).toBe("set_deposit_cap");
+        expect(decoded.args).toHaveLength(1);
+        expect(decoded.args[0].value).toBe(2_500_000n);
+      }
     });
   });
 });

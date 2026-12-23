@@ -24,7 +24,9 @@ import {
   nativeToScVal,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { isContractId } from "@/lib/stellar-address";
 import { decodeContractError, type DecodedContractError } from "@/lib/errors/decode";
+import type { Signer } from "@/lib/wallets/types";
 
 export const HEALTH_FACTOR_SCALE = 10_000n;
 export const HEALTH_FACTOR_NO_DEBT = 100_000_000n;
@@ -47,12 +49,34 @@ export type LendingPosition = {
   healthFactor: bigint;
 };
 
+export type DebtBreakdown = {
+  principal: bigint;
+  total: bigint;
+  accrued: bigint;
+};
+
+export type LendingSigner = (
+  xdr: string,
+  options: { networkPassphrase: string },
+) => Promise<{ signedTxXdr?: string; error?: { message: string } | null }>;
+
+export type SubmitLendingActionOptions =
+  | { signTransaction: Signer; networkPassphrase: string }
+  | {
+      /** Custom signer (e.g. keypair-backed signer for integration tests). */
+      signer: LendingSigner;
+      networkPassphrase?: string;
+    };
+
 export const NETWORK_PASSPHRASE =
   config.networkPassphrase ?? (config.network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET);
 
-/** A Stellar contract ID is a 56-character strkey starting with `C`. */
+/**
+ * A Stellar contract ID is a valid C… StrKey (checksum-verified).
+ * @deprecated Use isContractId from "@/lib/stellar-address".
+ */
 export function isValidContractId(id: string | undefined | null): id is string {
-  return typeof id === "string" && /^C[A-Z2-7]{55}$/.test(id);
+  return isContractId(id);
 }
 
 /** On-chain mode is available only with a contract ID and an RPC endpoint. */
@@ -107,6 +131,39 @@ export async function readPosition(address: string): Promise<LendingPosition> {
   return decodePositionSummary(result);
 }
 
+function decodeBigIntField(native: unknown, field: string): bigint {
+  if (typeof native === "bigint" || typeof native === "number" || typeof native === "string") {
+    return BigInt(native);
+  }
+  if (typeof native === "object" && native !== null && field in native) {
+    const val = (native as Record<string, unknown>)[field];
+    if (typeof val === "bigint" || typeof val === "number" || typeof val === "string") {
+      return BigInt(val);
+    }
+  }
+  throw new Error(`The contract returned an invalid ${field} value.`);
+}
+
+/**
+ * Read a user's debt breakdown from the lending contract:
+ * - `principal` from `get_debt_position(user)`
+ * - `total` (principal + accrued interest) from `compute_debt_view(user)`
+ * - `accrued = max(0n, total - principal)`
+ */
+export async function readDebtBreakdown(address: string): Promise<DebtBreakdown> {
+  if (!isOnChainConfigured()) throw new Error("The lending contract is not configured.");
+  const rpcServer = server();
+  const userScVal = new Address(address).toScVal();
+  const [rawPrincipal, rawTotal] = await Promise.all([
+    simulateRead<unknown>(rpcServer, address, "get_debt_position", [userScVal]),
+    simulateRead<unknown>(rpcServer, address, "compute_debt_view", [userScVal]),
+  ]);
+  const principal = decodeBigIntField(rawPrincipal, "principal");
+  const total = decodeBigIntField(rawTotal, "total");
+  const accrued = total > principal ? total - principal : 0n;
+  return { principal, total, accrued };
+}
+
 /** Read the protocol minimum borrow amount (raw base units). */
 export async function readMinBorrow(sourceAddress: string): Promise<bigint> {
   if (!isOnChainConfigured()) throw new Error("The lending contract is not configured.");
@@ -134,8 +191,8 @@ function failed(error: unknown, hash: string | null = null): LendingTx {
 }
 
 /**
- * Submit a lending action: validate, simulate and prepare, request a Freighter
- * signature after verifying the network, submit, then poll for a terminal
+ * Submit a lending action: validate, simulate and prepare, request a signature
+ * from the connected wallet adapter, submit, then poll for a terminal
  * result. Never retries an uncertain submission.
  *
  * The returned value always represents the real outcome; `onUpdate` receives
@@ -145,8 +202,18 @@ export async function submitLendingAction(
   address: string,
   action: LendingAction,
   amount: bigint,
+  options: SubmitLendingActionOptions,
   onUpdate?: (tx: LendingTx) => void,
 ): Promise<LendingTx> {
+  const networkPassphrase = options.networkPassphrase ?? NETWORK_PASSPHRASE;
+  const signTransaction: Signer =
+    "signTransaction" in options
+      ? options.signTransaction
+      : async (xdr) => {
+          const signed = await options.signer(xdr, { networkPassphrase });
+          if (signed.error) throw new Error(signed.error.message);
+          return signed.signedTxXdr ?? "";
+        };
   const notify = (tx: LendingTx) => {
     onUpdate?.(tx);
     return tx;
@@ -160,23 +227,11 @@ export async function submitLendingAction(
   }
 
   try {
-    const freighter = await import("@stellar/freighter-api");
-    const network = await freighter.getNetwork();
-    if (network.error) return notify(decoded("failed", network.error.message));
-    if (network.networkPassphrase !== NETWORK_PASSPHRASE) {
-      return notify(
-        decoded(
-          "failed",
-          `Freighter is on ${network.network ?? "an unknown network"}. Switch to Stellar testnet before signing.`,
-        ),
-      );
-    }
-
     const rpcServer = server();
     const account = await rpcServer.getAccount(address);
     const transaction = new TransactionBuilder(account, {
       fee: BASE_FEE,
-      networkPassphrase: NETWORK_PASSPHRASE,
+      networkPassphrase,
     })
       .addOperation(
         new Contract(config.lendingId).call(
@@ -194,13 +249,13 @@ export async function submitLendingAction(
     }
     const prepared = await rpcServer.prepareTransaction(transaction);
     notify({ status: "pending", hash: null, error: null });
-    const signed = await freighter.signTransaction(prepared.toXDR(), {
-      networkPassphrase: NETWORK_PASSPHRASE,
+    const signedXdr = await signTransaction(prepared.toXDR(), {
+      networkPassphrase,
+      accountToSign: address,
     });
-    if (signed.error) return notify(failed(signed.error.message));
-    if (!signed.signedTxXdr) return notify(decoded("failed", "Freighter did not return a signed transaction."));
+    if (!signedXdr) return notify(decoded("failed", "Wallet did not return a signed transaction."));
 
-    const signedTx = TransactionBuilder.fromXDR(signed.signedTxXdr, NETWORK_PASSPHRASE);
+    const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
     const submitted = await rpcServer.sendTransaction(signedTx);
     if (submitted.status === "ERROR") {
       return notify(failed(submitted.errorResult?.toXDR("base64") ?? "Soroban RPC rejected the transaction."));

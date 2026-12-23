@@ -26,6 +26,10 @@ export interface MaxAmountOptions {
   walletBalance?: string | number | null; // e.g. XLM balance
   xlmReserve?: number; // default 2.0 XLM
   safetyFactor?: number; // default 0.95 for borrow
+  /** Optional total debt (principal + accrued interest) in base units for repay mode. */
+  debtTotal?: bigint | null;
+  /** Optional buffer in basis points added to repay max to cover interest until inclusion. */
+  repayBufferBps?: number;
 }
 
 /**
@@ -56,6 +60,8 @@ export function maxAmount(options: MaxAmountOptions): string | null {
     walletBalance,
     xlmReserve = 2.0,
     safetyFactor = 0.95,
+    debtTotal,
+    repayBufferBps = 0,
   } = options;
 
   const market = markets.find((m) => m.symbol === symbol);
@@ -79,7 +85,14 @@ export function maxAmount(options: MaxAmountOptions): string | null {
   }
 
   if (mode === "repay") {
-    const borrowedFloat = toFloat(currentPos.borrowed, decimals);
+    const baseDebt =
+      debtTotal !== undefined && debtTotal !== null ? debtTotal : currentPos.borrowed;
+    let effectiveDebt = baseDebt > 0n ? baseDebt : 0n;
+    if (effectiveDebt > 0n && repayBufferBps > 0) {
+      const buffer = (effectiveDebt * BigInt(Math.floor(repayBufferBps))) / 10_000n;
+      effectiveDebt = effectiveDebt + (buffer > 0n ? buffer : 1n);
+    }
+    const borrowedFloat = toFloat(effectiveDebt, decimals);
     if (borrowedFloat <= 0) return "0";
 
     if (walletBalance !== null && walletBalance !== undefined) {
@@ -347,4 +360,90 @@ export function liquidationPrice(
   // Quotient has scale PRICE_SCALE (1e8).
   const liqPriceScaled = netDebtScaled / denom;
   return Number(liqPriceScaled) / Number(PRICE_SCALE);
+}
+
+export const SECONDS_PER_YEAR = 31_536_000n;
+
+export interface ProjectedDebtBreakdown {
+  principal: bigint;
+  accrued: bigint;
+  total: bigint;
+}
+
+/**
+ * Pure client-side estimate of accrued interest growth between on-chain refreshes.
+ * Uses simple linear accrual over the short refresh interval:
+ *   delta = floor(total * borrowRateBps * elapsedSeconds / (10_000 * 31_536_000))
+ */
+export function projectAccruedInterest(
+  principal: bigint,
+  total: bigint,
+  borrowRateBps: bigint | number,
+  elapsedSeconds: bigint | number,
+): ProjectedDebtBreakdown {
+  const safePrincipal = principal > 0n ? principal : 0n;
+  const safeTotal = total > 0n ? total : 0n;
+  const rateBps =
+    typeof borrowRateBps === "bigint"
+      ? borrowRateBps > 0n
+        ? borrowRateBps
+        : 0n
+      : Number.isFinite(borrowRateBps) && borrowRateBps > 0
+      ? BigInt(Math.floor(borrowRateBps))
+      : 0n;
+  const elapsed =
+    typeof elapsedSeconds === "bigint"
+      ? elapsedSeconds > 0n
+        ? elapsedSeconds
+        : 0n
+      : Number.isFinite(elapsedSeconds) && elapsedSeconds > 0
+      ? BigInt(Math.floor(elapsedSeconds))
+      : 0n;
+
+  const delta =
+    safeTotal > 0n && rateBps > 0n && elapsed > 0n
+      ? (safeTotal * rateBps * elapsed) / (BPS_SCALE * SECONDS_PER_YEAR)
+      : 0n;
+
+  const projectedTotal = safeTotal + delta;
+  const projectedAccrued =
+    projectedTotal > safePrincipal ? projectedTotal - safePrincipal : 0n;
+
+  return {
+    principal: safePrincipal,
+    accrued: projectedAccrued,
+    total: projectedTotal,
+  };
+}
+
+export interface RepaySplitProjection {
+  remainingPrincipal: bigint;
+  remainingAccrued: bigint;
+  remainingTotal: bigint;
+}
+
+/**
+ * Projects remaining principal and accrued interest after a repayment.
+ * Interest is paid down first, then principal.
+ */
+export function projectRepayBreakdown(
+  principal: bigint,
+  accrued: bigint,
+  repayAmount: bigint,
+): RepaySplitProjection {
+  const safePrincipal = principal > 0n ? principal : 0n;
+  const safeAccrued = accrued > 0n ? accrued : 0n;
+  const safeRepay = repayAmount > 0n ? repayAmount : 0n;
+
+  const interestPaid = safeRepay < safeAccrued ? safeRepay : safeAccrued;
+  const remainingAccrued = safeAccrued - interestPaid;
+  const principalPaid = safeRepay - interestPaid;
+  const remainingPrincipal =
+    safePrincipal > principalPaid ? safePrincipal - principalPaid : 0n;
+
+  return {
+    remainingPrincipal,
+    remainingAccrued,
+    remainingTotal: remainingPrincipal + remainingAccrued,
+  };
 }

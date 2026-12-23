@@ -1,5 +1,6 @@
 import { formatTokenAmount } from "./format";
 import { toBaseUnits, type AmountError, type AmountResult } from "./amount";
+import { STROOP_DECIMALS, STROOP_SCALE } from "./units";
 
 /** Formats base units using the shared token amount formatter. */
 export { formatTokenAmount as formatAmount };
@@ -18,8 +19,8 @@ export { formatTokenAmount as formatAmount };
  * Migration: v1 data (raw floats) is converted to base units on first read.
  */
 
-export const DECIMALS = 7; // base-unit decimals (matches Stellar XLM decimals)
-const SCALE = BigInt(10 ** DECIMALS);
+export const DECIMALS = STROOP_DECIMALS; // base-unit decimals (matches Stellar XLM decimals)
+const SCALE = STROOP_SCALE;
 /** Maximum storable whole units: 10^15 (keeps USD display inside Number.MAX_SAFE_INTEGER) */
 const MAX_WHOLE_UNITS = BigInt("1000000000000000");
 const MAX_BASE_UNITS = MAX_WHOLE_UNITS * SCALE;

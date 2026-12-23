@@ -1,0 +1,9 @@
+{
+  "pages": {
+    "/[locale]/markets/page": [
+      "static/chunks/markets.js",
+      "static/chunks/shared.js"
+    ],
+    "/[locale]/page": ["static/chunks/home.js"]
+  }
+}

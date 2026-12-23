@@ -1,6 +1,17 @@
-import { Address, scValToNative, type xdr } from "@stellar/stellar-sdk";
+import {
+  Address,
+  BASE_FEE,
+  Contract,
+  TransactionBuilder,
+  nativeToScVal,
+  rpc,
+  scValToNative,
+  type xdr,
+} from "@stellar/stellar-sdk";
 import { config, isValidContractAddress } from "@/lib/config";
 import { ContractNotConfiguredError } from "@/lib/api/errors";
+import { decodeContractError } from "@/lib/errors/decode";
+import { getRpcServer, pollTransactionStatus } from "@/lib/rpc-tx";
 import { simulateRead } from "@/lib/soroban-read";
 
 const HEALTH_FACTOR_SCALE = 10000n;
@@ -312,14 +323,149 @@ export function isPositionLiquidatable(
     return { liquidatable: false, reason: 'Position is healthy' };
   }
 
-  // Check grace period
-  const timeSinceUpdate = currentTime - position.lastUpdateTimestamp * 1000;
-  if (timeSinceUpdate < params.gracePeriodSeconds * 1000) {
-    return {
-      liquidatable: false,
-      reason: 'Position is in grace period',
-    };
+  // Check grace period (0 means the contract has no unhealthy timestamp)
+  if (position.lastUpdateTimestamp > 0 && params.gracePeriodSeconds > 0) {
+    const timeSinceUpdate = currentTime - position.lastUpdateTimestamp * 1000;
+    if (timeSinceUpdate < params.gracePeriodSeconds * 1000) {
+      return {
+        liquidatable: false,
+        reason: 'Position is in grace period',
+      };
+    }
   }
 
   return { liquidatable: true };
+}
+
+export interface LiquidateCallParams {
+  liquidator: string;
+  borrower: string;
+  debtAsset: string;
+  collateralAsset: string;
+  amount: bigint;
+  contractId?: string;
+}
+
+export type LiquidationSigner = (
+  xdr: string,
+  opts?: { networkPassphrase?: string; address?: string },
+) => Promise<string>;
+
+export interface SubmitLiquidationResult {
+  hash: string;
+  status: "confirmed";
+  result: rpc.Api.GetTransactionResponse;
+}
+
+/**
+ * Builds the Soroban `liquidate(liquidator, borrower, debt_asset, collateral_asset, amount)`
+ * contract invocation operation.
+ */
+export function buildLiquidateCall(params: LiquidateCallParams): xdr.Operation {
+  const contractId = params.contractId || requireLendingContractId();
+  const contract = new Contract(contractId);
+
+  return contract.call(
+    "liquidate",
+    new Address(params.liquidator).toScVal(),
+    new Address(params.borrower).toScVal(),
+    new Address(params.debtAsset).toScVal(),
+    new Address(params.collateralAsset).toScVal(),
+    nativeToScVal(params.amount, { type: "i128" }),
+  );
+}
+
+/**
+ * Executes an on-chain liquidation: builds the `liquidate` invocation, simulates it
+ * (decoding contract errors before requesting a wallet signature), signs with the
+ * injected wallet signer, submits to Soroban RPC, and polls until confirmation.
+ */
+export async function submitLiquidation(
+  params: LiquidateCallParams,
+  signTransaction: LiquidationSigner,
+  server?: rpc.Server,
+): Promise<SubmitLiquidationResult> {
+  const rpcServer = getRpcServer(server);
+  const networkPassphrase = config.networkPassphrase;
+  const op = buildLiquidateCall(params);
+
+  const sourceAccount = await rpcServer.getAccount(params.liquidator);
+  const tx = new TransactionBuilder(sourceAccount, {
+    fee: BASE_FEE,
+    networkPassphrase,
+  })
+    .addOperation(op)
+    .setTimeout(60)
+    .build();
+
+  const simulated = await rpcServer.simulateTransaction(tx);
+  if (!rpc.Api.isSimulationSuccess(simulated)) {
+    const rawError = "error" in simulated ? simulated.error : simulated;
+    const decoded = decodeContractError(rawError);
+    throw new Error(decoded.message);
+  }
+
+  const preparedTx = rpc.assembleTransaction(tx, simulated).build();
+  const signedXdr = await signTransaction(preparedTx.toXDR(), {
+    networkPassphrase,
+    address: params.liquidator,
+  });
+
+  if (!signedXdr) {
+    throw new Error("No signed transaction XDR returned by wallet.");
+  }
+
+  let txToSend: Parameters<rpc.Server["sendTransaction"]>[0];
+  try {
+    txToSend = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
+  } catch {
+    txToSend = { toXdr: () => signedXdr } as unknown as Parameters<
+      rpc.Server["sendTransaction"]
+    >[0];
+  }
+
+  const sendRes = await rpcServer.sendTransaction(txToSend);
+  if (sendRes.status === "ERROR") {
+    const errText = sendRes.errorResult?.toXDR("base64") || "Submission rejected";
+    const decoded = decodeContractError(errText);
+    throw new Error(decoded.message);
+  }
+
+  const result = await pollTransactionStatus(sendRes.hash, {
+    server: rpcServer,
+    parseError: (err) => decodeContractError(err).message,
+  });
+
+  return {
+    hash: sendRes.hash,
+    status: "confirmed",
+    result,
+  };
+}
+
+/**
+ * Returns the seconds remaining in the liquidation grace window, or null when
+ * the borrower has no recorded unhealthy timestamp (or no grace period).
+ */
+export function getGracePeriodRemainingSeconds(
+  position: BorrowerPosition,
+  params: Pick<LiquidationParams, "gracePeriodSeconds">,
+  referenceTimeSeconds: number,
+): number | null {
+  if (position.lastUpdateTimestamp <= 0 || params.gracePeriodSeconds <= 0) {
+    return null;
+  }
+  const graceEndsAt = position.lastUpdateTimestamp + params.gracePeriodSeconds;
+  const remaining = graceEndsAt - referenceTimeSeconds;
+  return remaining > 0 ? Math.ceil(remaining) : 0;
+}
+
+/**
+ * Formats a remaining grace duration as m:ss (e.g. 240 -> "4:00").
+ */
+export function formatGraceCountdown(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(safeSeconds / 60);
+  const seconds = safeSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
