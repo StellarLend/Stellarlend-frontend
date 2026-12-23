@@ -166,14 +166,20 @@ export function PoolOverview() {
           }
         />
         <StatCard
+          label={t("lockedLiquidity")}
+          result={snapshot?.lockedLiquidity}
+          tooltip={t("lockedLiquidityTooltip")}
+          render={(val) => formatTokenAmount(val, 0)}
+        />
+        <StatCard
           label={t("minLiquidityFloor")}
           result={snapshot?.minLiquidity}
-          render={(val) => val.toString()}
+          render={(val) => formatTokenAmount(val, 0)}
         />
         <StatCard
           label={t("totalLpSupply")}
           result={snapshot?.totalSupply}
-          render={(val) => val.toString()}
+          render={(val) => formatTokenAmount(val, 0)}
         />
         <StatCard
           label={t("accruedFeesA")}
@@ -188,7 +194,7 @@ export function PoolOverview() {
         <StatCard
           label={t("minSwapIn")}
           result={snapshot?.minSwapIn}
-          render={(minIn) => minIn.toString()}
+          render={(minIn) => formatTokenAmount(minIn, 0)}
         />
         <StatCard
           label={t("flashSwapLock")}
@@ -224,14 +230,16 @@ function StatCard<T>({
   label,
   result,
   render,
+  tooltip,
 }: {
   label: string;
   result?: ReadResult<T>;
   render: (val: T) => React.ReactNode;
+  tooltip?: string;
 }) {
   const t = useTranslations("amm");
   return (
-    <div className="card p-4">
+    <div className="card p-4" title={tooltip}>
       <div className="mut text-xs font-medium uppercase tracking-wider">{label}</div>
       <div className="mt-2 text-lg font-bold">
         {!result ? (

@@ -11,6 +11,7 @@ import { config } from "@/lib/config";
 import { simulateRead } from "@/lib/soroban-read";
 import { calculateBurnAmounts, calculateMintShares } from "./liquidity-math";
 import { minOutFromSlippage } from "./quote";
+import { validateFirstDeposit } from "./validate";
 
 const NETWORK_PASSPHRASE = config.networkPassphrase;
 const POLL_INTERVAL_MS = 2_000;
@@ -214,6 +215,17 @@ function validateAction(snapshot: PoolSnapshot, action: LiquidityAction): string
     if (action.amountB > snapshot.tokenB.balance) return "Insufficient Token B balance for this deposit.";
     const preview = calculateMintShares(snapshot.totalSupply, action.amountA, action.amountB, snapshot.reserveA, snapshot.reserveB);
     if (!preview.ok) return contractErrorMessage(preview.error);
+    const depositIssues = validateFirstDeposit({
+      totalSupply: snapshot.totalSupply,
+      amountA: action.amountA,
+      amountB: action.amountB,
+      reserveA: snapshot.reserveA,
+      reserveB: snapshot.reserveB,
+      minLiquidity: snapshot.minimumReserve,
+    });
+    if (depositIssues.includes("below_min_liquidity")) {
+      return "First deposit must mint more LP shares than the minimum liquidity.";
+    }
     return null;
   }
 

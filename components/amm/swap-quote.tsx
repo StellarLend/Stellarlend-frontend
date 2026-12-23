@@ -11,7 +11,6 @@ import {
   type SwapQuoteResult,
 } from "@/lib/amm/quote";
 import {
-  GUARD_ERROR_MESSAGES,
   validateQuote,
   type GuardIssue,
 } from "@/lib/amm/validate";
@@ -585,7 +584,7 @@ export default function SwapQuotePanel({
                   clipRule="evenodd"
                 />
               </svg>
-              <span>{GUARD_ERROR_MESSAGES[issue]}</span>
+              <span>{t(`guards.${issue}`)}</span>
             </div>
           ))}
         </div>
@@ -613,7 +612,7 @@ export default function SwapQuotePanel({
             : isPoolEmpty
             ? t("poolEmpty")
             : guardIssues.length > 0
-            ? GUARD_ERROR_MESSAGES[guardIssues[0]]
+            ? t(`guards.${guardIssues[0]}`)
             : hasDisagreement
             ? t("quoteDisagreementBtn")
             : inputError

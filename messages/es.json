@@ -703,6 +703,8 @@
     "spotPriceBA": "Precio Spot (B → A)",
     "feeRate": "Tasa de comisión",
     "impactGuard": "Protección contra impacto",
+    "lockedLiquidity": "Liquidez bloqueada",
+    "lockedLiquidityTooltip": "La liquidez bloqueada nunca puede retirarse.",
     "minLiquidityFloor": "Piso de liquidez mínima",
     "totalLpSupply": "Suministro total de LP",
     "accruedFeesA": "Comisiones acumuladas (Token A)",
@@ -788,7 +790,16 @@
     "swapConfirmed": "¡Swap confirmado!",
     "viewTx": "Ver transacción: {hash}",
     "swapFailed": "El swap falló:",
-    "autoRefreshed": "Reservas de cotización actualizadas al enfocar • Hora de captura: {time}"
+    "autoRefreshed": "Reservas de cotización actualizadas al enfocar • Hora de captura: {time}",
+    "guards": {
+      "below_min_swap_in": "La cantidad de entrada está por debajo del mínimo de intercambio de la piscina.",
+      "zero_output": "La cantidad de salida se redondea a cero; el swap no puede continuar.",
+      "impact_exceeds_guard": "El impacto en el precio supera el umbral de seguridad de la piscina.",
+      "below_min_liquidity": "El swap dejaría la reserva de la piscina por debajo de su piso de liquidez mínima."
+    },
+    "depositGuards": {
+      "below_min_liquidity": "El primer depósito debe acuñar más participaciones LP que la liquidez mínima."
+    }
   },
   "portfolioRisk": {
     "title": "Riesgo de portafolio",
