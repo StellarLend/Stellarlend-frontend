@@ -42,6 +42,7 @@ const ENV_VARS = [
   { name: "NEXT_PUBLIC_LENDING_CONTRACT_ID", optional: false },
   { name: "NEXT_PUBLIC_ORACLE_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_TOKEN_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_BRIDGE_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_MULTISIG_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_AMM_CONTRACT_ID", optional: true },
   { name: "NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID", optional: true },

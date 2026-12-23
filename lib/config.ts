@@ -138,6 +138,7 @@ export function createConfigSchema(isDev: boolean) {
     NEXT_PUBLIC_LENDING_CONTRACT_ID: createContractIdSchema("NEXT_PUBLIC_LENDING_CONTRACT_ID", true),
     NEXT_PUBLIC_ORACLE_CONTRACT_ID: createContractIdSchema("NEXT_PUBLIC_ORACLE_CONTRACT_ID", true),
     NEXT_PUBLIC_TOKEN_CONTRACT_ID: createContractIdSchema("NEXT_PUBLIC_TOKEN_CONTRACT_ID", true),
+    NEXT_PUBLIC_BRIDGE_CONTRACT_ID: createContractIdSchema("NEXT_PUBLIC_BRIDGE_CONTRACT_ID", true),
     // Invalid multisig IDs are treated as "not configured" (multisig UI shows its setup state).
     NEXT_PUBLIC_MULTISIG_CONTRACT_ID: z
       .string()
@@ -168,6 +169,7 @@ export interface AppConfig {
   lendingId: string;
   oracleId: string;
   tokenId: string;
+  bridgeId: string;
   multisigId: string;
   isMultisigConfigured: boolean;
   ammId: string;
@@ -256,6 +258,7 @@ export function validateConfig(
     lendingId: data.NEXT_PUBLIC_LENDING_CONTRACT_ID || "",
     oracleId: data.NEXT_PUBLIC_ORACLE_CONTRACT_ID || "",
     tokenId: data.NEXT_PUBLIC_TOKEN_CONTRACT_ID || "",
+    bridgeId: data.NEXT_PUBLIC_BRIDGE_CONTRACT_ID || "",
     multisigId: data.NEXT_PUBLIC_MULTISIG_CONTRACT_ID || "",
     isMultisigConfigured: Boolean(data.NEXT_PUBLIC_MULTISIG_CONTRACT_ID),
     ammId: data.NEXT_PUBLIC_AMM_CONTRACT_ID || "",
@@ -297,6 +300,7 @@ function getRuntimeEnv(): Record<string, string | undefined> {
     NEXT_PUBLIC_LENDING_CONTRACT_ID: process.env.NEXT_PUBLIC_LENDING_CONTRACT_ID,
     NEXT_PUBLIC_ORACLE_CONTRACT_ID: process.env.NEXT_PUBLIC_ORACLE_CONTRACT_ID,
     NEXT_PUBLIC_TOKEN_CONTRACT_ID: process.env.NEXT_PUBLIC_TOKEN_CONTRACT_ID,
+    NEXT_PUBLIC_BRIDGE_CONTRACT_ID: process.env.NEXT_PUBLIC_BRIDGE_CONTRACT_ID,
     NEXT_PUBLIC_MULTISIG_CONTRACT_ID: process.env.NEXT_PUBLIC_MULTISIG_CONTRACT_ID,
     NEXT_PUBLIC_AMM_CONTRACT_ID: process.env.NEXT_PUBLIC_AMM_CONTRACT_ID,
     NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID: process.env.NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID,
@@ -328,6 +332,7 @@ try {
     lendingId: "",
     oracleId: "",
     tokenId: "",
+    bridgeId: "",
     multisigId: "",
     isMultisigConfigured: false,
     ammId: "",
