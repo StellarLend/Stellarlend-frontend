@@ -203,6 +203,7 @@ describe("GET /api/v1/protocol", () => {
       error: {
         code: "UPSTREAM_RPC_ERROR",
         message: "Failed to read from Soroban RPC",
+        requestId: expect.any(String),
       },
     });
   });
@@ -242,7 +243,11 @@ describe("GET /api/v1/protocol", () => {
     expect(blocked.headers.get("Retry-After")).toBe("1");
     const body = ApiErrorBodySchema.parse(await blocked.json());
     expect(body).toEqual({
-      error: { code: "RATE_LIMITED", message: "Too many requests" },
+      error: {
+        code: "RATE_LIMITED",
+        message: "Too many requests",
+        requestId: expect.any(String),
+      },
     });
   });
 });
@@ -279,6 +284,7 @@ describe("GET /api/v1/positions/[address]", () => {
       error: {
         code: "INVALID_ADDRESS",
         message: "Invalid Stellar address",
+        requestId: expect.any(String),
       },
     });
     expect(mocks.fetchPosition).not.toHaveBeenCalled();
@@ -300,6 +306,7 @@ describe("GET /api/v1/positions/[address]", () => {
       error: {
         code: "CONTRACT_NOT_CONFIGURED",
         message: "Lending contract is not configured",
+        requestId: expect.any(String),
       },
     });
   });
@@ -376,7 +383,11 @@ describe("GET /api/v1/markets", () => {
     expect(blocked.headers.get("Cache-Control")).toBe("no-store");
     expect(blocked.headers.get("Retry-After")).toBe("1");
     await expect(blocked.json()).resolves.toEqual({
-      error: { code: "RATE_LIMITED", message: "Too many requests" },
+      error: {
+        code: "RATE_LIMITED",
+        message: "Too many requests",
+        requestId: expect.any(String),
+      },
     });
   });
 
@@ -393,6 +404,7 @@ describe("GET /api/v1/markets", () => {
       error: {
         code: "UPSTREAM_RPC_ERROR",
         message: "Failed to read from Soroban RPC",
+        requestId: expect.any(String),
       },
     });
   });
@@ -408,6 +420,7 @@ describe("GET /api/v1/markets", () => {
       error: {
         code: "CONTRACT_NOT_CONFIGURED",
         message: "Lending contract is not configured",
+        requestId: expect.any(String),
       },
     });
   });
@@ -428,8 +441,8 @@ describe("GET /api/v1/markets", () => {
       },
     });
 
-    // Exhaust remaining tokens in bucket
-    for (let i = 0; i < 60; i++) {
+    // Exhaust remaining tokens in bucket (120 req/min limit)
+    for (let i = 0; i < 120; i++) {
       const res = await getProtocol(conditionalReq);
       if (res.status === 429) break;
       expect(res.status).toBe(304);

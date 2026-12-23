@@ -86,7 +86,9 @@ describe("lib/soroban", () => {
 
     mockState.simulateTransaction.mockResolvedValue({
       _parsed: true,
+      id: "1",
       latestLedger: 123,
+      transactionData: {},
       result: {
         auth: [],
         retval: xdr.ScVal.scvU32(42),
@@ -105,7 +107,9 @@ describe("lib/soroban", () => {
     vi.stubEnv("NEXT_PUBLIC_SOROBAN_RPC_URL", "http://127.0.0.1:8000");
     mockState.simulateTransaction.mockResolvedValue({
       _parsed: true,
+      id: "1",
       latestLedger: 123,
+      transactionData: {},
       result: {
         auth: [],
         retval: xdr.ScVal.scvU32(42),
@@ -128,7 +132,9 @@ describe("lib/soroban", () => {
     const scVal = xdr.ScVal.scvU32(42);
     const response = {
       _parsed: true,
+      id: "1",
       latestLedger: 456,
+      transactionData: {},
       result: {
         auth: [],
         retval: scVal,
@@ -157,7 +163,9 @@ describe("lib/soroban", () => {
     });
     mockState.simulateTransaction.mockResolvedValue({
       _parsed: true,
+      id: "1",
       latestLedger: 456,
+      transactionData: {},
       result: {
         auth: [],
         retval: xdr.ScVal.scvVoid(),
