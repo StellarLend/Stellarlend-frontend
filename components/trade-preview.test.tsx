@@ -389,3 +389,20 @@ describe("TradePreview – oracle guard", () => {
     expect(screen.getByRole("status")).toBeInTheDocument();
   });
 });
+
+// ─── isolation ceiling notice ────────────────────────────────────────────────
+
+describe("TradePreview – isolation ceiling notice", () => {
+  it("renders alert when isolationNotice is provided", () => {
+    renderEn(
+      <TradePreview
+        {...ZERO_CURRENT}
+        projected={null}
+        isolationNotice="This borrow would exceed the remaining isolation debt ceiling (100 XLM)."
+      />,
+    );
+
+    expect(screen.getByTestId("isolation-ceiling-notice")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("isolation debt ceiling");
+  });
+});

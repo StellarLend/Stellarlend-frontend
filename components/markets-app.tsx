@@ -27,7 +27,13 @@ import {
   type TrustlineErrorKind,
 } from "@/lib/horizon";
 import { normaliseAmountInput } from "@/lib/amount-input";
-import { fetchLiveMarketParams, bpsToPercent } from "@/lib/market-params";
+import {
+  fetchLiveMarketParams,
+  bpsToPercent,
+  exceedsIsolationCeiling,
+  getIsolationRemaining,
+  getIsolationUtilizationPercent,
+} from "@/lib/market-params";
 import { toBaseUnits, DECIMALS, type AmountError } from "@/lib/amount";
 import {
   isOnChainConfigured,
@@ -526,6 +532,17 @@ function MarketsAppInner() {
         setMsg({ text: t("status.belowMinimumBorrow"), isError: true });
         return;
       }
+      if (exceedsIsolationCeiling(sel.isolation, n)) {
+        const remaining = getIsolationRemaining(sel.isolation!);
+        setMsg({
+          text: t("status.isolationCeilingExceeded", {
+            remaining: formatNumber(toFloat(remaining, sel.decimals), locale, sel.decimals),
+            symbol: sel.symbol,
+          }),
+          isError: true,
+        });
+        return;
+      }
       if (!canBorrow(ledger, sel.symbol, n, activeMarkets)) {
         setMsg({ text: t("status.exceedsBorrowLimit"), isError: true });
         return;
@@ -948,7 +965,47 @@ function MarketsAppInner() {
                     </button>
                   </td>
                   <td className="p-4">
-                    <b>{m.symbol}</b> <span className="mut">{m.name}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <b>{m.symbol}</b> <span className="mut">{m.name}</span>
+                      {m.isolation && (
+                        <span
+                          data-testid={`isolation-badge-${m.symbol}`}
+                          className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300"
+                        >
+                          {t("isolation.badge")}
+                        </span>
+                      )}
+                    </div>
+                    {m.isolation && (() => {
+                      const pct = getIsolationUtilizationPercent(m.isolation);
+                      return (
+                        <div className="mt-1.5 max-w-[180px] space-y-0.5">
+                          <div className="text-[10px] font-mono mut">
+                            {t("isolation.usageText", {
+                              percent: formatNumber(pct, locale, 0),
+                              debt: formatNumber(toFloat(m.isolation.debt, m.decimals), locale, 2),
+                              ceiling: formatNumber(toFloat(m.isolation.ceiling, m.decimals), locale, 2),
+                              symbol: m.symbol,
+                            })}
+                          </div>
+                          <div
+                            role="progressbar"
+                            aria-valuenow={pct}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label={t("isolation.utilizationAria", { percent: pct })}
+                            className="h-1 w-full overflow-hidden rounded-full bg-zinc-800"
+                          >
+                            <div
+                              className={`h-full rounded-full ${
+                                pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-400" : "bg-emerald-400"
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="p-4">
                     <div className="flex items-center gap-1.5">

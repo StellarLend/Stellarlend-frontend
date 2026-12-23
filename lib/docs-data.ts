@@ -12,6 +12,7 @@ export interface DocsMarketRow {
   supplyCap: string | null;
   borrowCap: string | null;
   minBorrow: string | null;
+  isolationCeiling: string | null;
   supplyApyBps: number;
   borrowApyBps: number;
   source: ParamSource;
@@ -56,6 +57,10 @@ function toDocsMarketRow(m: Market): DocsMarketRow {
     m.minBorrow && m.minBorrow > 0n
       ? formatTokenDisplay(m.minBorrow, m.decimals, m.symbol)
       : null;
+  const isolationCeiling =
+    m.isolation && m.isolation.ceiling > 0n
+      ? formatTokenDisplay(m.isolation.ceiling, m.decimals, m.symbol)
+      : null;
 
   const hasChainSource = Boolean(
     m.sources &&
@@ -63,7 +68,8 @@ function toDocsMarketRow(m: Market): DocsMarketRow {
         m.sources.liqThreshold === "chain" ||
         m.sources.supplyCap === "chain" ||
         m.sources.borrowCap === "chain" ||
-        m.sources.minBorrow === "chain")
+        m.sources.minBorrow === "chain" ||
+        m.sources.isolation === "chain")
   );
 
   return {
@@ -75,6 +81,7 @@ function toDocsMarketRow(m: Market): DocsMarketRow {
     supplyCap,
     borrowCap,
     minBorrow,
+    isolationCeiling,
     supplyApyBps: Math.round(m.supplyApy * 100),
     borrowApyBps: Math.round(m.borrowApy * 100),
     source: hasChainSource ? "chain" : "demo",

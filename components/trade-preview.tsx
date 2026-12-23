@@ -13,6 +13,7 @@ export interface TradePreviewProps {
   projected: ProjectedPosition | null;
   oracleGuard?: TradeOracleGuard | null;
   oracleGuardId?: string;
+  isolationNotice?: string | null;
 }
 
 export function TradePreview({
@@ -23,6 +24,7 @@ export function TradePreview({
   projected,
   oracleGuard,
   oracleGuardId,
+  isolationNotice,
 }: TradePreviewProps) {
   const locale = useLocale() as Locale;
   const t = useTranslations("market");
@@ -30,8 +32,9 @@ export function TradePreview({
   const hasOracleNotice = Boolean(
     oracleGuard?.reason && (oracleGuard.blocked || oracleGuard.warning)
   );
+  const hasIsolationNotice = Boolean(isolationNotice);
 
-  if (!projected && !hasOracleNotice) {
+  if (!projected && !hasOracleNotice && !hasIsolationNotice) {
     return null;
   }
 
@@ -161,6 +164,17 @@ export function TradePreview({
           >
             {t("oracle.guard.viewOracle")}
           </a>
+        </div>
+      )}
+
+      {/* Isolation ceiling pre-trade block */}
+      {hasIsolationNotice && (
+        <div
+          role="alert"
+          data-testid="isolation-ceiling-notice"
+          className="rounded border border-red-500/40 bg-red-500/10 p-2 text-red-300"
+        >
+          {isolationNotice}
         </div>
       )}
     </div>
