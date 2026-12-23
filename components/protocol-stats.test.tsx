@@ -43,6 +43,49 @@ describe("ProtocolStats Component", () => {
     expect(screen.getByText("as of ledger 1234567")).toBeInTheDocument();
   });
 
+  it("uses serialized initialMetrics without an immediate fetch or demo badge", () => {
+    const fetchSpy = vi.spyOn(apiClient, "fetchProtocol").mockReturnValue(new Promise(() => {}));
+
+    renderWithIntl(
+      <ProtocolStats
+        initialMetrics={{
+          totalSupply: "500000000000",
+          totalBorrow: "125000000000",
+          utilizationBps: "2500",
+          ledger: 1234567,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("protocol-stats-live")).toBeInTheDocument();
+    expect(screen.getByText("50,000 XLM")).toBeInTheDocument();
+    expect(screen.getByText("25.00%")).toBeInTheDocument();
+    expect(screen.queryByTestId("demo-data-badge")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps live stats when a later poll fails after initialMetrics", async () => {
+    const fetchSpy = vi
+      .spyOn(apiClient, "fetchProtocol")
+      .mockRejectedValue(new apiClient.ApiClientError("INVALID_RESPONSE", "Malformed payload"));
+
+    renderWithIntl(
+      <ProtocolStats
+        initialMetrics={{
+          totalSupply: "500000000000",
+          totalBorrow: "125000000000",
+          utilizationBps: "2500",
+          ledger: 1234567,
+        }}
+        pollIntervalMs={10}
+      />,
+    );
+
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    expect(screen.getByTestId("protocol-stats-live")).toBeInTheDocument();
+    expect(screen.queryByTestId("demo-data-badge")).toBeNull();
+  });
+
   it("fetches and renders live stats from the validated API client", async () => {
     vi.spyOn(apiClient, "fetchProtocol").mockResolvedValue({
       totalSupply: "500000000000",
