@@ -60,20 +60,13 @@ export type LendingSigner = (
   options: { networkPassphrase: string },
 ) => Promise<{ signedTxXdr?: string; error?: { message: string } | null }>;
 
-export type SubmitLendingActionOptions = {
-  /** Optional custom signer (e.g. keypair-backed signer for integration tests). Defaults to Freighter. */
-  signer?: LendingSigner;
-};
-
-export type LendingSigner = (
-  xdr: string,
-  options: { networkPassphrase: string },
-) => Promise<{ signedTxXdr?: string; error?: { message: string } | null }>;
-
-export type SubmitLendingActionOptions = {
-  /** Optional custom signer (e.g. keypair-backed signer for integration tests). Defaults to Freighter. */
-  signer?: LendingSigner;
-};
+export type SubmitLendingActionOptions =
+  | { signTransaction: Signer; networkPassphrase: string }
+  | {
+      /** Custom signer (e.g. keypair-backed signer for integration tests). */
+      signer: LendingSigner;
+      networkPassphrase?: string;
+    };
 
 export const NETWORK_PASSPHRASE =
   config.networkPassphrase ?? (config.network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET);
@@ -209,11 +202,18 @@ export async function submitLendingAction(
   address: string,
   action: LendingAction,
   amount: bigint,
-  options: { signTransaction: Signer; networkPassphrase: string },
+  options: SubmitLendingActionOptions,
   onUpdate?: (tx: LendingTx) => void,
-  options?: SubmitLendingActionOptions,
 ): Promise<LendingTx> {
-  const { signTransaction, networkPassphrase } = options;
+  const networkPassphrase = options.networkPassphrase ?? NETWORK_PASSPHRASE;
+  const signTransaction: Signer =
+    "signTransaction" in options
+      ? options.signTransaction
+      : async (xdr) => {
+          const signed = await options.signer(xdr, { networkPassphrase });
+          if (signed.error) throw new Error(signed.error.message);
+          return signed.signedTxXdr ?? "";
+        };
   const notify = (tx: LendingTx) => {
     onUpdate?.(tx);
     return tx;
@@ -227,38 +227,6 @@ export async function submitLendingAction(
   }
 
   try {
-    let signTransaction: LendingSigner;
-    if (options?.signer) {
-      signTransaction = options.signer;
-    } else {
-      const freighter = await import("@stellar/freighter-api");
-      const network = await freighter.getNetwork();
-      if (network.error) return notify(decoded("failed", network.error.message));
-      if (network.networkPassphrase !== NETWORK_PASSPHRASE) {
-        return notify(
-          decoded(
-            "failed",
-            `Freighter is on ${network.network ?? "an unknown network"}. Switch to Stellar testnet before signing.`,
-          ),
-        );
-      }
-      signTransaction = (xdr, opts) => freighter.signTransaction(xdr, opts);
-    let signTransaction: LendingSigner;
-    if (options?.signer) {
-      signTransaction = options.signer;
-    } else {
-      const freighter = await import("@stellar/freighter-api");
-      const network = await freighter.getNetwork();
-      if (network.error) return notify(decoded("failed", network.error.message));
-      if (network.networkPassphrase !== NETWORK_PASSPHRASE) {
-        return notify(
-          decoded(
-            "failed",
-            `Freighter is on ${network.network ?? "an unknown network"}. Switch to Stellar testnet before signing.`,
-          ),
-        );
-      }
-      signTransaction = (xdr, opts) => freighter.signTransaction(xdr, opts);
     const rpcServer = server();
     const account = await rpcServer.getAccount(address);
     const transaction = new TransactionBuilder(account, {
@@ -284,12 +252,8 @@ export async function submitLendingAction(
     const signedXdr = await signTransaction(prepared.toXDR(), {
       networkPassphrase,
       accountToSign: address,
-    const signed = await signTransaction(prepared.toXDR(), {
-    const signed = await signTransaction(prepared.toXDR(), {
     });
     if (!signedXdr) return notify(decoded("failed", "Wallet did not return a signed transaction."));
-    if (!signed.signedTxXdr) return notify(decoded("failed", "Signer did not return a signed transaction."));
-    if (!signed.signedTxXdr) return notify(decoded("failed", "Signer did not return a signed transaction."));
 
     const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
     const submitted = await rpcServer.sendTransaction(signedTx);

@@ -56,11 +56,11 @@ describe("Lending Write Path Integration", () => {
     try {
       const pos = await readPosition(userPublicKey);
       if (pos.debt > 0n) {
-        await submitLendingAction(userPublicKey, "repay", pos.debt, undefined, { signer });
+        await submitLendingAction(userPublicKey, "repay", pos.debt, { signer });
       }
       const afterRepay = await readPosition(userPublicKey);
       if (afterRepay.collateral > 0n) {
-        await submitLendingAction(userPublicKey, "withdraw", afterRepay.collateral, undefined, { signer });
+        await submitLendingAction(userPublicKey, "withdraw", afterRepay.collateral, { signer });
       }
     } catch (err) {
       console.warn("Cleanup after lending-writes integration test failed:", err);
@@ -69,7 +69,7 @@ describe("Lending Write Path Integration", () => {
 
   it("1. deposits 100 XLM, updates position, and emits a matching deposit event", async () => {
     const before = await readPosition(userPublicKey);
-    const tx = await submitLendingAction(userPublicKey, "deposit", depositAmount, undefined, { signer });
+    const tx = await submitLendingAction(userPublicKey, "deposit", depositAmount, { signer });
     assertConfirmed("deposit", tx);
 
     const after = await readPosition(userPublicKey);
@@ -85,7 +85,7 @@ describe("Lending Write Path Integration", () => {
 
   it("2. borrows within limit, updates debt, and emits a matching borrow event", async () => {
     const before = await readPosition(userPublicKey);
-    const tx = await submitLendingAction(userPublicKey, "borrow", borrowAmount, undefined, { signer });
+    const tx = await submitLendingAction(userPublicKey, "borrow", borrowAmount, { signer });
     assertConfirmed("borrow", tx);
 
     const after = await readPosition(userPublicKey);
@@ -100,7 +100,7 @@ describe("Lending Write Path Integration", () => {
 
   it("3. repays borrowed debt, clears debt, and emits a matching repay event", async () => {
     const before = await readPosition(userPublicKey);
-    const tx = await submitLendingAction(userPublicKey, "repay", borrowAmount, undefined, { signer });
+    const tx = await submitLendingAction(userPublicKey, "repay", borrowAmount, { signer });
     assertConfirmed("repay", tx);
 
     const after = await readPosition(userPublicKey);
@@ -116,7 +116,7 @@ describe("Lending Write Path Integration", () => {
 
   it("4. withdraws collateral, returns position to zero, and emits a matching withdraw event", async () => {
     const before = await readPosition(userPublicKey);
-    const tx = await submitLendingAction(userPublicKey, "withdraw", depositAmount, undefined, { signer });
+    const tx = await submitLendingAction(userPublicKey, "withdraw", depositAmount, { signer });
     assertConfirmed("withdraw", tx);
 
     const after = await readPosition(userPublicKey);
