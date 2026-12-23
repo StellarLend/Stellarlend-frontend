@@ -2,8 +2,19 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { formatCurrency, formatNumber, formatPercent, type Locale } from "@/lib/markets";
+import { formatTokenDisplay } from "@/lib/format";
 import type { ProjectedPosition } from "@/lib/projection";
 import type { TradeOracleGuard } from "@/hooks/use-oracle-guard";
+
+export interface RepayBreakdownPreview {
+  currentPrincipal: bigint;
+  currentAccrued: bigint;
+  remainingPrincipal: bigint;
+  remainingAccrued: bigint;
+  decimals: number;
+  symbol: string;
+  isEstimate?: boolean;
+}
 
 export interface TradePreviewProps {
   currentCollateralUsd: number;
@@ -11,6 +22,7 @@ export interface TradePreviewProps {
   currentLimitUsd: number;
   currentHealth: number;
   projected: ProjectedPosition | null;
+  repayBreakdown?: RepayBreakdownPreview | null;
   oracleGuard?: TradeOracleGuard | null;
   oracleGuardId?: string;
   isolationNotice?: string | null;
@@ -22,6 +34,7 @@ export function TradePreview({
   currentLimitUsd,
   currentHealth,
   projected,
+  repayBreakdown,
   oracleGuard,
   oracleGuardId,
   isolationNotice,
@@ -118,6 +131,63 @@ export function TradePreview({
                 <span>{formatCurrency(projected.borrowUsd, locale)}</span>
               </div>
             </div>
+
+            {repayBreakdown && (
+              <>
+                <div className="flex items-center justify-between" data-testid="preview-remaining-principal">
+                  <span className="mut">{t("preview.remainingPrincipal")}</span>
+                  <div className="flex items-center gap-1.5 font-mono">
+                    <span>
+                      {formatTokenDisplay(
+                        repayBreakdown.currentPrincipal,
+                        repayBreakdown.decimals,
+                        repayBreakdown.symbol,
+                        4,
+                        locale,
+                      )}
+                    </span>
+                    <span className="mut">→</span>
+                    <span>
+                      {formatTokenDisplay(
+                        repayBreakdown.remainingPrincipal,
+                        repayBreakdown.decimals,
+                        repayBreakdown.symbol,
+                        4,
+                        locale,
+                      )}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between" data-testid="preview-remaining-interest">
+                  <span className="mut">
+                    {repayBreakdown.isEstimate
+                      ? t("preview.remainingInterestEst")
+                      : t("preview.remainingInterest")}
+                  </span>
+                  <div className="flex items-center gap-1.5 font-mono">
+                    <span>
+                      {formatTokenDisplay(
+                        repayBreakdown.currentAccrued,
+                        repayBreakdown.decimals,
+                        repayBreakdown.symbol,
+                        4,
+                        locale,
+                      )}
+                    </span>
+                    <span className="mut">→</span>
+                    <span>
+                      {formatTokenDisplay(
+                        repayBreakdown.remainingAccrued,
+                        repayBreakdown.decimals,
+                        repayBreakdown.symbol,
+                        4,
+                        locale,
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Warning banner when HF < 1.2 and >= 1.0 */}
