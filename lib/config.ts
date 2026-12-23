@@ -139,6 +139,7 @@ export function createConfigSchema(isDev: boolean) {
       .optional()
       .transform((val) => (val && isValidContractAddress(val) ? val.trim() : "")),
     NEXT_PUBLIC_AMM_CONTRACT_ID: createContractIdSchema("NEXT_PUBLIC_AMM_CONTRACT_ID", true),
+    NEXT_PUBLIC_VESTING_CONTRACT_ID: createContractIdSchema("NEXT_PUBLIC_VESTING_CONTRACT_ID", true),
     NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID: createContractIdSchema("NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID", true),
     NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID: createContractIdSchema("NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID", true),
     NEXT_PUBLIC_AMM_TOKEN_A_HORIZON_ASSET: z.string().optional().default(""),
@@ -166,6 +167,7 @@ export interface AppConfig {
   multisigId: string;
   isMultisigConfigured: boolean;
   ammId: string;
+  vestingId: string;
   ammTokenAId: string;
   ammTokenBId: string;
   ammTokenAHorizonAsset: string;
@@ -254,6 +256,7 @@ export function validateConfig(
     multisigId: data.NEXT_PUBLIC_MULTISIG_CONTRACT_ID || "",
     isMultisigConfigured: Boolean(data.NEXT_PUBLIC_MULTISIG_CONTRACT_ID),
     ammId: data.NEXT_PUBLIC_AMM_CONTRACT_ID || "",
+    vestingId: data.NEXT_PUBLIC_VESTING_CONTRACT_ID || "",
     ammTokenAId: data.NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID || "",
     ammTokenBId: data.NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID || "",
     ammTokenAHorizonAsset: data.NEXT_PUBLIC_AMM_TOKEN_A_HORIZON_ASSET || "",
@@ -294,6 +297,7 @@ function getRuntimeEnv(): Record<string, string | undefined> {
     NEXT_PUBLIC_TOKEN_CONTRACT_ID: process.env.NEXT_PUBLIC_TOKEN_CONTRACT_ID,
     NEXT_PUBLIC_MULTISIG_CONTRACT_ID: process.env.NEXT_PUBLIC_MULTISIG_CONTRACT_ID,
     NEXT_PUBLIC_AMM_CONTRACT_ID: process.env.NEXT_PUBLIC_AMM_CONTRACT_ID,
+    NEXT_PUBLIC_VESTING_CONTRACT_ID: process.env.NEXT_PUBLIC_VESTING_CONTRACT_ID,
     NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID: process.env.NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID,
     NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID: process.env.NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID,
     NEXT_PUBLIC_AMM_TOKEN_A_HORIZON_ASSET: process.env.NEXT_PUBLIC_AMM_TOKEN_A_HORIZON_ASSET,
@@ -326,6 +330,7 @@ try {
     multisigId: "",
     isMultisigConfigured: false,
     ammId: "",
+    vestingId: "",
     ammTokenAId: "",
     ammTokenBId: "",
     ammTokenAHorizonAsset: "",
