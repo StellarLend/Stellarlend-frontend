@@ -66,6 +66,23 @@ export const PositionResponseSchema = z.object({
 
 export type PositionResponse = z.infer<typeof PositionResponseSchema>;
 
+export const HealthResponseSchema = z.object({
+  status: z.enum(["ok", "degraded"]),
+  version: z.string().min(1),
+  checks: z.object({
+    config: z.object({
+      ok: z.boolean(),
+    }),
+    rpc: z.object({
+      ok: z.boolean(),
+      latestLedger: z.number().int().nonnegative().optional(),
+      error: z.string().optional(),
+    }),
+  }),
+});
+
+export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+
 export interface MarketSnapshot {
   /** Market ticker symbol sourced from `MARKETS` (e.g. "XLM", "USDC"). */
   symbol: string;

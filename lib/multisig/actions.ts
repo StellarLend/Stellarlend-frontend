@@ -4,13 +4,13 @@ import {
   Operation,
   Account,
   Address,
-  StrKey,
   nativeToScVal,
   scValToNative,
   xdr,
 } from '@stellar/stellar-sdk';
 import { signTransaction } from '@stellar/freighter-api';
-import { config, isValidContractAddress } from '../config';
+import { config } from '../config';
+import { isAccountId, isContractId } from '../stellar-address';
 import { toBaseUnits } from '../amount';
 import { computeApprovalBindingHash, verifyAuthEntryBinding } from './binding';
 import { extractProposalIdFromEvent } from './reads';
@@ -60,23 +60,18 @@ export interface CreateProposalResult {
 
 /**
  * Validates whether a string is a valid Stellar G-address (Ed25519 public key).
+ * @deprecated Use isAccountId from "@/lib/stellar-address".
  */
 export function isValidGAddress(address?: string | null): boolean {
-  if (!address || typeof address !== 'string') return false;
-  const trimmed = address.trim();
-  if (!/^G[A-Z0-9]{55}$/.test(trimmed)) return false;
-  try {
-    return StrKey.isValidEd25519PublicKey(trimmed);
-  } catch {
-    return false;
-  }
+  return isAccountId(address);
 }
 
 /**
  * Validates whether a string is a valid Soroban Contract ID (C-address) or Stellar G-address.
+ * @deprecated Use isContractId / isAccountId from "@/lib/stellar-address".
  */
 export function isValidStellarAddress(address?: string | null): boolean {
-  return isValidContractAddress(address) || isValidGAddress(address);
+  return isContractId(address) || isAccountId(address);
 }
 
 function toUtf8Bytes(str: string): Uint8Array {
@@ -137,7 +132,7 @@ export function buildProposalArgs(
   if (actionType === 'InvokeContract') {
     const p = params as InvokeContractParams;
     const contract = typeof p?.contract === 'string' ? p.contract.trim() : '';
-    if (!isValidContractAddress(contract)) {
+    if (!isContractId(contract)) {
       throw new Error(`Invalid contract address: "${p?.contract ?? ''}"`);
     }
     const functionName = typeof p?.functionName === 'string' ? p.functionName.trim() : '';

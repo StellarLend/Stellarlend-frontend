@@ -13,8 +13,8 @@ vi.mock("./wallet", () => ({
   useWallet: vi.fn(),
 }));
 
-vi.mock("@stellar/freighter-api", () => ({
-  isConnected: vi.fn().mockResolvedValue({ isConnected: true }),
+vi.mock("@/lib/wallets", () => ({
+  getWalletAdapter: vi.fn(),
 }));
 
 vi.mock("next-intl", () => ({
@@ -58,6 +58,7 @@ describe("OnboardingChecklist", () => {
       disconnect: vi.fn(),
       fundAccount: mockFundAccount,
       refreshBalance: vi.fn(),
+      activeWalletId: null,
     } as unknown as ReturnType<typeof useWallet>);
   });
 
@@ -91,6 +92,7 @@ describe("OnboardingChecklist", () => {
       disconnect: vi.fn(),
       fundAccount: mockFundAccount,
       refreshBalance: vi.fn(),
+      activeWalletId: "freighter",
     } as unknown as ReturnType<typeof useWallet>);
 
     render(<OnboardingChecklist hasSupplied={false} />);
@@ -113,6 +115,7 @@ describe("OnboardingChecklist", () => {
       disconnect: vi.fn(),
       fundAccount: mockFundAccount,
       refreshBalance: vi.fn(),
+      activeWalletId: "freighter",
     } as unknown as ReturnType<typeof useWallet>);
 
     render(<OnboardingChecklist hasSupplied={false} />);

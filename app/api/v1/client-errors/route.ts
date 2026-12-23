@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { jsonResponse, withRateLimit } from "@/lib/api/response";
 import { isSameOrigin } from "@/lib/api/origin";
-import { apiRateLimiter, getClientIp } from "@/lib/api/rate-limit";
 import { errorResponse, jsonResponse, withRequestId } from "@/lib/api/response";
 import { redactStellarIds, sanitizeContext } from "@/lib/report-error";
 
@@ -28,13 +28,12 @@ const ClientErrorPayloadSchema = z.object({
   timestamp: z.string().max(100).optional(),
 });
 
+export const POST = withRateLimit(async (request: Request, _context: unknown, requestId: string): Promise<Response> => {
 export const POST = withRequestId(async (request, _context, requestId): Promise<Response> => {
   if (!isSameOrigin(request)) {
     return errorResponse("FORBIDDEN", "Forbidden", 403, {}, requestId);
   }
 
-  const rate = apiRateLimiter.check(getClientIp(request));
-  if (!rate.allowed) {
     return errorResponse(
       "RATE_LIMITED",
       "Too many requests",
@@ -42,8 +41,6 @@ export const POST = withRequestId(async (request, _context, requestId): Promise<
       { "Retry-After": String(rate.retryAfterSec) },
       requestId,
     );
-  }
-
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > MAX_BODY_BYTES) {
     return errorResponse("PAYLOAD_TOO_LARGE", "Payload too large", 413, {}, requestId);

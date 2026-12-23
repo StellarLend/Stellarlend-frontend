@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/v1/client-errors/route";
 import { resetApiRateLimiter } from "./rate-limit";
+import { resetApiRateLimiter } from "./rate-limit";
 import { ApiErrorBodySchema } from "./schema";
 
 function errorRequest(
@@ -37,6 +38,9 @@ describe("/api/v1/client-errors route", () => {
     );
 
     expect(res.status).toBe(413);
+    expect(res.headers.get("X-RateLimit-Limit")).toBe("120");
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe("119");
+    expect(res.headers.get("X-RateLimit-Reset")).toBeTruthy();
     const body = ApiErrorBodySchema.parse(await res.json());
     expect(body.error.code).toBe("PAYLOAD_TOO_LARGE");
     expect(res.headers.get("x-request-id")).toBeTruthy();

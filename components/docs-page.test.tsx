@@ -130,6 +130,22 @@ describe("DocsPage", () => {
     }
   });
 
+  it("keeps architecture copy in sync with the Next.js major version in package.json", async () => {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8"),
+    ) as { dependencies: { next: string } };
+    const majorMatch = pkg.dependencies.next.match(/(\d+)/);
+    expect(majorMatch).not.toBeNull();
+    const expectedNextVersion = `Next.js ${majorMatch![1]}`;
+
+    expect(enMessages.docs.architecture.body).toContain(expectedNextVersion);
+
+    const data = await getDocsData(async () => MARKETS);
+    renderDocs(data);
+
+    expect(screen.getByText(new RegExp(expectedNextVersion))).toBeTruthy();
+  });
+
   it("keeps the /es prefix on Spanish Flash Loans links", async () => {
     const data = await getDocsData(async () => MARKETS);
     renderDocs(data, "es");

@@ -5,14 +5,53 @@ import { useTranslations } from "next-intl";
 import { SolvencyPanel, defaultSolvencyPanelLabels } from "@/components/solvency-panel";
 import { Button, Card } from "@/components/ui";
 import { ProtocolStats } from "@/components/protocol-stats";
-import { readProtocolSolvency, type BadDebtWriteOffEvent, type SolvencyMetrics } from "@/lib/solvency";
+import type { SerializedProtocolMetrics } from "@/lib/protocol";
+import type { SerializedSolvency } from "@/lib/home-data";
+import {
+  readProtocolSolvency,
+  type BadDebtWriteOffEvent,
+  type SolvencyMetrics,
+} from "@/lib/solvency";
 
-export function HomePage() {
+export interface HomePageProps {
+  initialMetrics?: SerializedProtocolMetrics | null;
+  initialSolvency?: SerializedSolvency | null;
+}
+
+function reviveSolvency(initialSolvency: SerializedSolvency): {
+  metrics: SolvencyMetrics;
+  writeOffs: BadDebtWriteOffEvent[];
+} {
+  return {
+    metrics: {
+      ...initialSolvency.metrics,
+      insuranceFund: BigInt(initialSolvency.metrics.insuranceFund),
+      insuranceShareBps: BigInt(initialSolvency.metrics.insuranceShareBps),
+      badDebt: BigInt(initialSolvency.metrics.badDebt),
+      totalSupply: BigInt(initialSolvency.metrics.totalSupply),
+    },
+    writeOffs: initialSolvency.writeOffs.map((event) => ({
+      ...event,
+      amount: BigInt(event.amount),
+      insuranceUsed: BigInt(event.insuranceUsed),
+      reserveUsed: BigInt(event.reserveUsed),
+      socialized: BigInt(event.socialized),
+    })),
+  };
+}
+
+export function HomePage({ initialMetrics = null, initialSolvency = null }: HomePageProps) {
   const t = useTranslations("home");
-  const [solvency, setSolvency] = React.useState<SolvencyMetrics | null>(null);
-  const [writeOffs, setWriteOffs] = React.useState<BadDebtWriteOffEvent[]>([]);
+  const [solvency, setSolvency] = React.useState<SolvencyMetrics | null>(() =>
+    initialSolvency ? reviveSolvency(initialSolvency).metrics : null,
+  );
+  const [writeOffs, setWriteOffs] = React.useState<BadDebtWriteOffEvent[]>(() =>
+    initialSolvency ? reviveSolvency(initialSolvency).writeOffs : [],
+  );
+  const hasInitialSolvency = initialSolvency !== null;
 
   React.useEffect(() => {
+    if (hasInitialSolvency) return;
     let active = true;
 
     void (async () => {
@@ -25,7 +64,7 @@ export function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [hasInitialSolvency]);
 
   return (
     <div className="space-y-16">
@@ -41,7 +80,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <ProtocolStats />
+      <ProtocolStats initialMetrics={initialMetrics} />
 
       <SolvencyPanel
         metrics={solvency}

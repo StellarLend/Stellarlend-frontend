@@ -10,6 +10,8 @@ import { NetworkBanner } from "@/components/network-banner";
 
 export function Header() {
   const t = useTranslations("nav");
+  const vestingHref = locale === "es" ? "/es/vesting" : "/vesting";
+  const bridgeHref = locale === "es" ? "/es/bridge" : "/bridge";
 
   return (
     <>
@@ -30,6 +32,8 @@ export function Header() {
           aria-label="Main navigation"
           className="order-3 flex w-full min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pb-1 text-xs mut sm:order-none sm:w-auto sm:flex-1 sm:justify-center sm:gap-5 sm:overflow-visible sm:pb-0 sm:text-sm"
         >
+          <Link href={vestingHref} className="hover:text-white">{t("vesting")}</Link>
+          <Link href={bridgeHref} className="hover:text-white">{t("bridge")}</Link>
           <Link href="/markets" className="hover:text-white">{t("markets")}</Link>
           <Link href="/history" className="hover:text-white">{t("history")}</Link>
           <Link href="/flash-loans" className="hover:text-white">{t("flashLoans")}</Link>
