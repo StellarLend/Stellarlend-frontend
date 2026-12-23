@@ -5,12 +5,12 @@ import { useTranslations } from "next-intl";
 import { useWallet } from "@/components/wallet";
 import { Proposal, parseMultisigError, MultisigActionStatus } from "@/lib/multisig/types";
 import {
-  isSigner,
   approveProposal,
   executeProposal,
   batchExecuteProposals,
   cancelProposal,
 } from "@/lib/multisig/actions";
+import { isSigner } from "@/lib/multisig/reads";
 import { config, txExplorer } from "@/lib/config";
 
 export interface ProposalActionsProps {
@@ -36,7 +36,7 @@ export function ProposalActions({
   // Modal & execution state
   const [activeModalAction, setActiveModalAction] = useState<"approve" | "execute" | "cancel" | null>(null);
   const [status, setStatus] = useState<MultisigActionStatus>("idle");
-  const [statusMessage, setStatusMessage] = useState<string>("");
+  const [statusKey, setStatusKey] = useState<string | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -104,7 +104,7 @@ export function ProposalActions({
     try {
       if (activeModalAction === "approve") {
         setStatus("simulating");
-        setStatusMessage("Simulating transaction and cross-checking domain binding...");
+        setStatusKey("actions.status.simulating");
         const res = await approveProposal(proposal.id, {
           signerAddress: address,
           contractId,
@@ -112,27 +112,27 @@ export function ProposalActions({
         });
         setTxHash(res.txHash);
         setStatus("confirmed");
-        setStatusMessage("Proposal approval confirmed on Stellar!");
+        setStatusKey("actions.status.approved");
       } else if (activeModalAction === "execute") {
         setStatus("submitting");
-        setStatusMessage("Executing proposal on Soroban...");
+        setStatusKey("actions.status.executing");
         const res = await executeProposal(proposal.id, proposal.payloadHash, {
           signerAddress: address,
           contractId,
         });
         setTxHash(res.txHash);
         setStatus("confirmed");
-        setStatusMessage("Proposal successfully executed!");
+        setStatusKey("actions.status.executed");
       } else if (activeModalAction === "cancel") {
         setStatus("submitting");
-        setStatusMessage("Cancelling proposal on Soroban...");
+        setStatusKey("actions.status.cancelling");
         const res = await cancelProposal(proposal.id, {
           signerAddress: address,
           contractId,
         });
         setTxHash(res.txHash);
         setStatus("confirmed");
-        setStatusMessage("Proposal cancelled.");
+        setStatusKey("actions.status.cancelled");
       }
 
       if (onRefresh) {
@@ -149,7 +149,7 @@ export function ProposalActions({
     if (status === "submitting" || status === "polling") return;
     setActiveModalAction(null);
     setStatus("idle");
-    setStatusMessage("");
+    setStatusKey(null);
   };
 
   return (
@@ -180,7 +180,7 @@ export function ProposalActions({
             setErrorMessage(null);
           }}
           className="btn text-sm px-4 py-2"
-          title={hasAlreadyApproved ? "Connected wallet already approved this proposal" : "Approve proposal"}
+          title={hasAlreadyApproved ? t("actions.titles.alreadyApproved") : t("actions.titles.approve")}
         >
           {hasAlreadyApproved ? t("approvedCheck") : t("approve")}
         </button>
@@ -195,7 +195,7 @@ export function ProposalActions({
             setErrorMessage(null);
           }}
           className="btn text-sm px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold"
-          title={proposal.status !== "Passed" ? "Proposal must reach quorum before execution" : "Execute proposal"}
+          title={proposal.status !== "Passed" ? t("actions.titles.quorumRequired") : t("actions.titles.execute")}
         >
           {t("execute")}
         </button>
@@ -210,7 +210,7 @@ export function ProposalActions({
             setErrorMessage(null);
           }}
           className="btn-ghost text-sm px-4 py-2 text-red-400 hover:border-red-400"
-          title="Cancel proposal"
+          title={t("actions.titles.cancel")}
         >
           {t("cancel")}
         </button>
@@ -281,7 +281,7 @@ export function ProposalActions({
                 </div>
               )}
 
-              {statusMessage && (
+              {statusKey && (
                 <div
                   className={`p-3 rounded-lg text-xs font-medium ${
                     status === "confirmed"
@@ -290,7 +290,7 @@ export function ProposalActions({
                   }`}
                   data-testid="status-message"
                 >
-                  {statusMessage}
+                  {t(statusKey)}
                   {txHash && (
                     <div className="mt-2">
                       <a
@@ -369,7 +369,9 @@ export function BatchProposalActions({
   const [signerAuthorized, setSignerAuthorized] = useState<boolean>(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [status, setStatus] = useState<MultisigActionStatus>("idle");
-  const [statusMessage, setStatusMessage] = useState<string>("");
+  const [statusKey, setStatusKey] = useState<string | null>(null);
+  const [executedCount, setExecutedCount] = useState<number>(0);
+  const [limitExceeded, setLimitExceeded] = useState<boolean>(false);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -404,27 +406,30 @@ export function BatchProposalActions({
     if (selectedIds.includes(id)) {
       setSelectedIds(selectedIds.filter((x) => x !== id));
       setErrorMessage(null);
+      setLimitExceeded(false);
     } else {
       if (selectedIds.length >= 32) {
-        setErrorMessage("Batch size exceeded: maximum 32 proposals per batch execution.");
+        setLimitExceeded(true);
         return;
       }
       setSelectedIds([...selectedIds, id]);
       setErrorMessage(null);
+      setLimitExceeded(false);
     }
   };
 
   const handleBatchExecute = async () => {
     if (!address || selectedIds.length === 0) return;
     if (selectedIds.length > 32) {
-      setErrorMessage("Batch size exceeded: maximum 32 proposals per batch execution.");
+      setLimitExceeded(true);
       return;
     }
 
     setErrorMessage(null);
+    setLimitExceeded(false);
     setTxHash(null);
     setStatus("submitting");
-    setStatusMessage("Submitting atomic batch execution to Soroban...");
+    setStatusKey("actions.status.batchSubmitting");
 
     try {
       const selectedProposals = passedProposals.filter((p) => selectedIds.includes(p.id));
@@ -437,7 +442,8 @@ export function BatchProposalActions({
 
       setTxHash(res.txHash);
       setStatus("confirmed");
-      setStatusMessage(`Successfully executed batch of ${selectedIds.length} proposals atomically!`);
+      setExecutedCount(selectedIds.length);
+      setStatusKey("actions.status.batchExecuted");
       setSelectedIds([]);
 
       if (onRefresh) {
@@ -465,6 +471,7 @@ export function BatchProposalActions({
             setIsModalOpen(true);
             setStatus("idle");
             setErrorMessage(null);
+            setLimitExceeded(false);
           }}
           className="btn text-sm px-4 py-2 font-semibold"
         >
@@ -554,7 +561,7 @@ export function BatchProposalActions({
                 <p className="mut">{t("atomicGuaranteeDesc")}</p>
               </div>
 
-              {statusMessage && (
+              {statusKey && (
                 <div
                   className={`p-3 rounded-lg text-xs font-medium ${
                     status === "confirmed"
@@ -563,7 +570,7 @@ export function BatchProposalActions({
                   }`}
                   data-testid="batch-status-message"
                 >
-                  {statusMessage}
+                  {t(statusKey, { count: executedCount })}
                   {txHash && (
                     <div className="mt-2">
                       <a
@@ -579,10 +586,10 @@ export function BatchProposalActions({
                 </div>
               )}
 
-              {errorMessage && (
+              {(limitExceeded || errorMessage) && (
                 <div className="p-3 rounded-lg text-xs bg-red-950/40 text-red-300 border border-red-800">
                   <span className="font-semibold">{t("errorPrefix")}</span>
-                  <span>{errorMessage}</span>
+                  <span>{limitExceeded ? t("actions.errors.batchLimit") : errorMessage}</span>
                 </div>
               )}
             </div>

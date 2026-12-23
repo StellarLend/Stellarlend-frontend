@@ -3,12 +3,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useWallet } from "@/components/wallet";
+import { useTxCenter } from "@/components/tx-center";
 import { MatchPoolRatioButton, SharePresets } from "@/components/amm/liquidity-controls";
 import {
   contractErrorMessage,
   readPool,
   submitLiquidityAction,
   type PoolSnapshot,
+  readSlippageBps,
+  parseSlippageString,
+  DEFAULT_SLIPPAGE_BPS,
+  SLIPPAGE_STORAGE_KEY,
+  MIN_SLIPPAGE_BPS,
+  MAX_SLIPPAGE_BPS,
 } from "@/lib/amm/liquidity-client";
 import {
   calculateBurnAmounts,
@@ -16,6 +23,7 @@ import {
   formatTokenAmount,
   parseTokenAmount,
 } from "@/lib/amm/liquidity-math";
+import { validateFirstDeposit, type DepositIssue } from "@/lib/amm/validate";
 import { config, explorer } from "@/lib/config";
 
 type Tab = "add" | "remove";
@@ -23,6 +31,7 @@ type Tab = "add" | "remove";
 export default function LiquidityPanel() {
   const t = useTranslations("amm");
   const { address, openPicker } = useWallet();
+  const { track, addToast } = useTxCenter();
   const [snapshot, setSnapshot] = useState<PoolSnapshot | null>(null);
   const [tab, setTab] = useState<Tab>("add");
   const [amountA, setAmountA] = useState("");
@@ -32,6 +41,18 @@ export default function LiquidityPanel() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
+  
+  // Slippage tolerance (shared with swap panel)
+  const [slippageStr, setSlippageStr] = useState<string>(() => {
+    if (typeof window === "undefined") return "0.5";
+    try {
+      const saved = window.sessionStorage.getItem(SLIPPAGE_STORAGE_KEY);
+      if (saved) return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return "0.5";
+  });
 
   const refresh = useCallback(async () => {
     if (!address) {
@@ -52,6 +73,21 @@ export default function LiquidityPanel() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  // Parse and persist slippage (shared with swap panel)
+  const slippageParse = useMemo(() => parseSlippageString(slippageStr), [slippageStr]);
+  const slippageBps = slippageParse ?? DEFAULT_SLIPPAGE_BPS;
+  const slippageError = slippageParse === null ? "Invalid slippage value" : null;
+
+  useEffect(() => {
+    if (slippageParse !== null) {
+      try {
+        window.sessionStorage.setItem(SLIPPAGE_STORAGE_KEY, slippageStr.trim());
+      } catch {
+        // Ignore storage access errors
+      }
+    }
+  }, [slippageParse, slippageStr]);
+
   const amountABase = useMemo(
     () => (snapshot ? parseTokenAmount(amountA, snapshot.tokenA.decimals) : null),
     [amountA, snapshot],
@@ -68,6 +104,19 @@ export default function LiquidityPanel() {
         : null,
     [snapshot, amountABase, amountBBase],
   );
+  const firstDepositIssues: DepositIssue[] = useMemo(() => {
+    if (!snapshot || snapshot.totalSupply !== 0n || amountABase === null || amountBBase === null) {
+      return [];
+    }
+    return validateFirstDeposit({
+      totalSupply: snapshot.totalSupply,
+      amountA: amountABase,
+      amountB: amountBBase,
+      reserveA: snapshot.reserveA,
+      reserveB: snapshot.reserveB,
+      minLiquidity: snapshot.minimumReserve,
+    });
+  }, [snapshot, amountABase, amountBBase]);
   const removePreview = useMemo(
     () =>
       snapshot && sharesBase !== null
@@ -110,6 +159,33 @@ export default function LiquidityPanel() {
       snapshot.reserveA - removePreview.value.amountA >= snapshot.minimumReserve &&
       snapshot.reserveB - removePreview.value.amountB >= snapshot.minimumReserve,
   );
+  
+  // Calculate minimum amounts for preview (with slippage tolerance)
+  const addMinAmountA = useMemo(() => {
+    if (!snapshot || amountABase === null || amountABase <= 0n) return null;
+    return (amountABase * (10_000n - slippageBps)) / 10_000n;
+  }, [snapshot, amountABase, slippageBps]);
+  
+  const addMinAmountB = useMemo(() => {
+    if (!snapshot || amountBBase === null || amountBBase <= 0n) return null;
+    return (amountBBase * (10_000n - slippageBps)) / 10_000n;
+  }, [snapshot, amountBBase, slippageBps]);
+  
+  const addMinShares = useMemo(() => {
+    if (!addPreview?.ok) return null;
+    return addPreview.value.shares;
+  }, [addPreview]);
+  
+  const removeMinAmountA = useMemo(() => {
+    if (!removePreview?.ok) return null;
+    return (removePreview.value.amountA * (10_000n - slippageBps)) / 10_000n;
+  }, [removePreview, slippageBps]);
+  
+  const removeMinAmountB = useMemo(() => {
+    if (!removePreview?.ok) return null;
+    return (removePreview.value.amountB * (10_000n - slippageBps)) / 10_000n;
+  }, [removePreview, slippageBps]);
+
   const configured = Boolean(config.ammId && config.ammTokenAId && config.ammTokenBId);
 
   function showMessage(text: string, error = false) {
@@ -126,19 +202,43 @@ export default function LiquidityPanel() {
         tab === "add"
           ? { kind: "add" as const, amountA: amountABase!, amountB: amountBBase! }
           : { kind: "remove" as const, shares: sharesBase! };
-      const hash = await submitLiquidityAction(address, action, snapshot, (difference) =>
-        window.confirm(
-          `Pool conditions changed and your preview moved by ${difference.toFixed(2)}%. Continue with the refreshed quote?`,
-        ),
+      const hash = await submitLiquidityAction(
+        address,
+        action,
+        snapshot,
+        (difference) =>
+          window.confirm(
+            `Pool conditions changed and your preview moved by ${difference.toFixed(2)}%. Continue with the refreshed quote?`,
+          ),
+        { slippageBps },
+      const kind = tab === "add" ? "addLiquidity" : "removeLiquidity";
+      const kind = tab === "add" ? "addLiquidity" : "removeLiquidity";
       );
+      track({
+        hash,
+        action: kind,
+        symbol: "LP",
+        amount: tab === "add" ? amountABase!.toString() : sharesBase!.toString(),
+      });
       showMessage(t("txConfirmed", { hash }));
       await refresh();
       setAmountA("");
       setAmountB("");
       setShares("");
     } catch (error) {
-      const text = contractErrorMessage(error instanceof Error ? error.message : String(error));
-      showMessage(text, !text.toLowerCase().includes("cancel"));
+      const raw = error instanceof Error ? error.message : String(error);
+      const text = contractErrorMessage(raw);
+      const isCancelled = text.toLowerCase().includes("cancel");
+      addToast({
+        action: tab === "add" ? "addLiquidity" : "removeLiquidity",
+        symbol: "LP",
+        tx: {
+          status: isCancelled ? "cancelled" : "failed",
+          hash: null,
+          error: isCancelled ? null : { name: "ContractError", code: 0, message: text, raw },
+        },
+      });
+      showMessage(text, !isCancelled);
     } finally {
       setPending(false);
     }
@@ -208,6 +308,45 @@ export default function LiquidityPanel() {
             </button>
           ))}
         </div>
+        {/* Slippage Tolerance (shared with swap panel) */}
+        <div className="p-5 sm:p-7 border-b border-[var(--line)]">
+          <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
+            <label htmlFor="liquidity-slippage">{t("slippageTolerance")}</label>
+            <div className="flex items-center space-x-1">
+              {["0.1", "0.5", "1.0"].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setSlippageStr(preset)}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition cursor-pointer ${
+                    slippageStr.trim() === preset
+                      ? "bg-indigo-600/30 border-indigo-500 text-indigo-300"
+                      : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                  }`}
+                >
+                  {preset}%
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="relative">
+            <input
+              id="liquidity-slippage"
+              type="text"
+              inputMode="decimal"
+              value={slippageStr}
+              onChange={(e) => setSlippageStr(e.target.value)}
+              placeholder="0.5"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm font-mono text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+            />
+            <span className="absolute right-3 top-2 text-xs text-slate-400">%</span>
+          </div>
+          {slippageError && (
+            <p className="text-xs text-rose-400 mt-1" role="alert">
+              {slippageError}
+            </p>
+          )}
+        </div>
         <div className="space-y-5 p-5 sm:p-7">
           {tab === "add" ? (
             <>
@@ -247,6 +386,11 @@ export default function LiquidityPanel() {
               {addPreview && !addPreview.ok && (
                 <p className="text-sm text-amber-200">{contractErrorMessage(addPreview.error)}</p>
               )}
+              {firstDepositIssues.map((issue) => (
+                <p key={issue} className="text-sm text-amber-200" role="alert">
+                  {t(`depositGuards.${issue}`)}
+                </p>
+              ))}
               {addPreview?.ok && snapshot && (
                 <div className="rounded-xl bg-white/[.03] p-4 text-sm">
                   <PreviewRow label={t("lpSharesMinted")} value={addPreview.value.shares.toString()} />
@@ -254,6 +398,24 @@ export default function LiquidityPanel() {
                     label={t("poolShareAfterDeposit")}
                     value={`${resultingSharePercent?.toFixed(4) ?? "0"}%`}
                   />
+                  {addMinAmountA !== null && (
+                    <PreviewRow
+                      label={t("minTokenAReceived", { slippage: (Number(slippageBps) / 100).toFixed(2) })}
+                      value={formatTokenAmount(addMinAmountA, snapshot.tokenA.decimals)}
+                    />
+                  )}
+                  {addMinAmountB !== null && (
+                    <PreviewRow
+                      label={t("minTokenBReceived", { slippage: (Number(slippageBps) / 100).toFixed(2) })}
+                      value={formatTokenAmount(addMinAmountB, snapshot.tokenB.decimals)}
+                    />
+                  )}
+                  {addMinShares !== null && (
+                    <PreviewRow
+                      label={t("minLpSharesMinted")}
+                      value={addMinShares.toString()}
+                    />
+                  )}
                   {Boolean(snapshot.totalSupply > 0n) && (
                     <>
                       <PreviewRow
@@ -297,6 +459,18 @@ export default function LiquidityPanel() {
                     label={t("tokenBReturned")}
                     value={formatTokenAmount(removePreview.value.amountB, snapshot.tokenB.decimals)}
                   />
+                  {removeMinAmountA !== null && (
+                    <PreviewRow
+                      label={t("minTokenAReturned", { slippage: (Number(slippageBps) / 100).toFixed(2) })}
+                      value={formatTokenAmount(removeMinAmountA, snapshot.tokenA.decimals)}
+                    />
+                  )}
+                  {removeMinAmountB !== null && (
+                    <PreviewRow
+                      label={t("minTokenBReturned", { slippage: (Number(slippageBps) / 100).toFixed(2) })}
+                      value={formatTokenAmount(removeMinAmountB, snapshot.tokenB.decimals)}
+                    />
+                  )}
                   {Boolean(sharesBase !== null && !sufficientLpBalance) && (
                     <p className="mt-3 text-amber-200">{t("lpBalanceLower")}</p>
                   )}
@@ -317,8 +491,9 @@ export default function LiquidityPanel() {
               !snapshot ||
               !configured ||
               (tab === "add"
-                ? !addPreview?.ok || !sufficientBalances
-                : !removePreview?.ok || !sufficientLpBalance || !aboveMinimumFloor)
+                : !removePreview?.ok || !sufficientLpBalance || !aboveMinimumFloor) ||
+              slippageError !== null
+                ? !addPreview?.ok || !sufficientBalances || firstDepositIssues.length > 0
             }
             onClick={() => void act()}
           >

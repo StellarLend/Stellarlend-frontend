@@ -102,11 +102,11 @@ describe("admin unit tests", () => {
       for (const pt of PAUSE_TYPES) {
         const scVal = encodePauseTypeScVal(pt);
         const raw = scVal as any;
-        expect(raw.switch().name).toBe("scvVec");
-        const rawVec = raw.value();
+        expect(raw.type).toBe("scvVec");
+        const rawVec = raw.vec;
         expect(rawVec.length).toBe(1);
-        expect(rawVec[0].switch().name).toBe("scvSymbol");
-        expect(rawVec[0].value().toString()).toBe(pt);
+        expect(rawVec[0].type).toBe("scvSymbol");
+        expect(rawVec[0].sym.toString()).toBe(pt);
         expect(scValToNative(scVal)).toEqual([pt]);
       }
     });
@@ -115,11 +115,11 @@ describe("admin unit tests", () => {
       for (const st of EMERGENCY_STATES) {
         const scVal = encodeEmergencyStateScVal(st);
         const raw = scVal as any;
-        expect(raw.switch().name).toBe("scvVec");
-        const rawVec = raw.value();
+        expect(raw.type).toBe("scvVec");
+        const rawVec = raw.vec;
         expect(rawVec.length).toBe(1);
-        expect(rawVec[0].switch().name).toBe("scvSymbol");
-        expect(rawVec[0].value().toString()).toBe(st);
+        expect(rawVec[0].type).toBe("scvSymbol");
+        expect(rawVec[0].sym.toString()).toBe(st);
         expect(scValToNative(scVal)).toEqual([st]);
       }
     });

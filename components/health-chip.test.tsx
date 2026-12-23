@@ -139,6 +139,12 @@ describe("HealthChip", () => {
   it("links to Markets", () => {
     expect(renderChip(BigInt(20000)).getAttribute("href")).toBe("/markets");
   });
+
+  it("keeps the /es prefix on Spanish Market links", () => {
+    expect(
+      renderChip(BigInt(20000), "ok", undefined, "es").getAttribute("href"),
+    ).toBe("/es/markets");
+  });
 });
 
 describe("HealthSettings popover", () => {

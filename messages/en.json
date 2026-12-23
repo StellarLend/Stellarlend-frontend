@@ -8,9 +8,12 @@
     "docs": "Docs",
     "github": "GitHub",
     "switchLocale": "ES",
+    "switchLocaleLabel": "Español",
     "flashLoans": "Flash loans",
+    "bridge": "Bridge",
     "governance": "Governance",
     "amm": "AMM",
+    "vesting": "Vesting",
     "liquidate": "Liquidate"
   },
   "errors": {
@@ -173,6 +176,7 @@
       "loadingPosition": "Loading on-chain position…",
       "depositCapExceeded": "This deposit would exceed the market deposit limit.",
       "belowMinimumBorrow": "The requested borrow is below the minimum amount.",
+      "isolationCeilingExceeded": "This borrow would exceed the remaining isolation debt ceiling ({remaining} {symbol}).",
       "duplicatePending": "A transaction for this asset is already pending. Please wait for it to confirm before submitting again."
     },
     "contract": "Lending contract",
@@ -203,6 +207,7 @@
       "demoSource": "Demo price",
       "updatedAgo": "Updated {time}",
       "justNow": "just now",
+      "clockSkew": "Clock skew detected; the oracle timestamp is ahead of the ledger.",
       "staleWarning": "Stale price (>1h old): new borrows and liquidations will fail.",
       "futureWarning": "Future-dated timestamp: contract rejects timestamp > ledger close time.",
       "bounds": "Bounds",
@@ -325,8 +330,17 @@
       "healthFactor": "Health factor",
       "collateral": "Collateral",
       "debt": "Debt",
+      "remainingPrincipal": "Remaining principal",
+      "remainingInterest": "Remaining interest",
+      "remainingInterestEst": "Remaining interest (est.)",
       "warningLiquidation": "Caution: Projected health factor is close to liquidation (< 1.2).",
       "dangerLiquidation": "Action would put your position below minimum health factor (< 1.0) and risk liquidation."
+    },
+    "debtBreakdown": {
+      "principal": "Principal",
+      "accruedInterest": "Accrued interest (est.)",
+      "total": "Total debt",
+      "max": "Max"
     },
     "watchlist": {
       "starLabel": "Star {symbol}",
@@ -341,7 +355,14 @@
     "uncapped": "Uncapped",
     "demo": "demo",
     "chain": "chain",
-    "remainingCapacity": "Remaining cap: {amount} {symbol}"
+    "remainingCapacity": "Remaining cap: {amount} {symbol}",
+    "isolation": {
+      "badge": "Isolated",
+      "ceiling": "Debt ceiling",
+      "utilizationAria": "Isolation debt ceiling utilization: {percent}%",
+      "usageText": "{percent}% used ({debt} / {ceiling} {symbol})",
+      "remainingText": "Remaining ceiling: {remaining} {symbol}"
+    }
   },
   "docs": {
     "title": "Documentation",
@@ -371,6 +392,7 @@
       "supplyApy": "Supply APY",
       "borrowApy": "Borrow APY",
       "minBorrow": "Min borrow",
+      "isolationCeiling": "Isolation ceiling",
       "source": "Source",
       "uncapped": "Uncapped",
       "notSet": "—",
@@ -383,7 +405,7 @@
     },
     "architecture": {
       "title": "Architecture",
-      "body": "Next.js 15 (App Router) front end, Freighter for signing, Horizon for balances, Soroban RPC for contract calls. Position state in this build is a local demo ledger; contract invocation is configured through environment variables."
+      "body": "Next.js 16 (App Router) front end, Freighter and wallet adapters for signing, Horizon for balances, and Soroban RPC for contract calls. With a wallet connected on testnet and NEXT_PUBLIC_LENDING_CONTRACT_ID set, the XLM market reads positions and submits deposit, borrow, withdraw, and repay transactions on-chain; without a wallet or contract configuration, the app falls back to a browser-local demo ledger."
     },
     "contracts": {
       "title": "Deployed contracts (testnet)",
@@ -412,7 +434,9 @@
         "NEXT_PUBLIC_LENDING_CONTRACT_ID": "Deployed StellarLend lending contract ID.",
         "NEXT_PUBLIC_ORACLE_CONTRACT_ID": "Oracle contract ID for asset pricing.",
         "NEXT_PUBLIC_TOKEN_CONTRACT_ID": "Default token contract ID.",
+        "NEXT_PUBLIC_BRIDGE_CONTRACT_ID": "Optional bridge contract ID for read-only bridge status.",
         "NEXT_PUBLIC_MULTISIG_CONTRACT_ID": "Multisig contract ID for treasury operations.",
+        "NEXT_PUBLIC_VESTING_CONTRACT_ID": "Vesting contract ID for token grant schedules and claims.",
         "NEXT_PUBLIC_AMM_CONTRACT_ID": "AMM liquidity pool contract ID.",
         "NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID": "Contract ID for AMM pool token A.",
         "NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID": "Contract ID for AMM pool token B.",
@@ -427,6 +451,7 @@
         "NEXT_PUBLIC_SITE_URL": "Public site URL for metadata and Open Graph.",
         "NEXT_PUBLIC_CSP_REPORT_URI": "Endpoint URL for CSP violation reports.",
         "NEXT_PUBLIC_ERROR_ENDPOINT": "Client error reporting endpoint URL.",
+        "NEXT_PUBLIC_ERROR_SAMPLE_RATE": "Client error reporting sample rate (0 to 1).",
         "NEXT_PUBLIC_ORACLE_MAX_AGE_SECONDS": "Maximum acceptable age in seconds for oracle prices.",
         "NEXT_PUBLIC_USDC_ISSUER": "Issuer address override for testnet USDC.",
         "NEXT_PUBLIC_EURC_ISSUER": "Issuer address override for testnet EURC.",
@@ -553,6 +578,7 @@
     "statusUpdated": "Protocol state refreshed successfully.",
     "timelineTitle": "Emergency & Role Audit Timeline",
     "timelineSubtitle": "Historical record of pause modifications, emergency transitions, and role assignments.",
+    "filterLabel": "Filter:",
     "filterAll": "All Actions",
     "loadMore": "Load More",
     "loading": "Loading audit events...",
@@ -569,6 +595,14 @@
     "title": "Transaction History",
     "subtitle": "View your deposits, withdrawals, borrows, and repayments recorded on-chain.",
     "retentionNotice": "Showing events from the RPC retention window (roughly the last 7 days).",
+    "cacheNotice": "The oldest event is stored in this browser at local cache ledger {ledger}. RPC data is available starting at ledger {rpcLedger}.",
+    "cacheRpcLedgerUnknown": "the retained RPC boundary",
+    "clearCache": "Clear history cache",
+    "addressLabel": "View address history (read-only)",
+    "addressPlaceholder": "G...",
+    "invalidAddress": "Enter a valid Stellar G-address.",
+    "viewingReadOnly": "Viewing {address} (read-only)",
+    "backToWallet": "Back to my wallet",
     "notConnectedTitle": "Connect wallet to view history",
     "notConnectedSubtitle": "Please connect your Stellar wallet to view your on-chain transaction history.",
     "connectWallet": "Connect wallet",
@@ -636,6 +670,34 @@
       "liquidate": "Liquidate"
     }
   },
+  "bridge": {
+    "heading": "Bridge Status",
+    "notConfigured": "Bridge contract is not configured. Set NEXT_PUBLIC_BRIDGE_CONTRACT_ID to view on-chain bridge status.",
+    "contract": "Contract:",
+    "unavailable": "unavailable",
+    "notSet": "Not set",
+    "tokens": "{amount} tokens",
+    "noTokensConfigured": "No asset contracts configured.",
+    "underQuorum": {
+      "title": "Under quorum",
+      "description": "Only {active} active validators are available, which is below the effective threshold of {threshold}."
+    },
+    "cards": {
+      "quorum": "Validators & Quorum",
+      "windows": "Rate Windows",
+      "roles": "Roles",
+      "escrowed": "Escrowed Balances"
+    },
+    "fields": {
+      "activeValidators": "Active validators",
+      "effectiveThreshold": "Effective threshold",
+      "epoch": "Current epoch",
+      "inboundWindowRemaining": "Inbound window remaining",
+      "outboundWindowRemaining": "Outbound window remaining",
+      "admin": "Admin",
+      "guardian": "Guardian"
+    }
+  },
   "governance": {
     "metaTitle": "Governance - StellarLend",
     "heading": "Governance & risk configuration",
@@ -681,6 +743,55 @@
       "increase": "increase",
       "decrease": "decrease",
       "unknown": "unknown"
+    },
+    "upgrades": {
+      "title": "Upgrades",
+      "currentVersion": "Current version",
+      "currentWasmHash": "Current WASM hash",
+      "requiredApprovals": "Required approvals",
+      "approvers": "Approvers",
+      "minDelay": "Minimum upgrade delay",
+      "minDelayValue": "{ledgers} ledgers (~{time})",
+      "minDelayDescription": "Approved upgrades must wait at least {ledgers} ledgers (~{time}) before execution so users can inspect the change.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "proposalsTitle": "Upgrade proposals",
+      "noProposals": "No upgrade proposals found.",
+      "proposalId": "Proposal #{id}",
+      "approvalsProgress": "{count}/{required} approvals",
+      "approve": "Approve",
+      "approving": "Approving...",
+      "alreadyApproved": "Approved",
+      "approveSuccess": "Approval submitted ({hash}).",
+      "approveError": "Failed to approve upgrade: {error}",
+      "status": {
+        "pending": "Pending",
+        "approved": "Approved",
+        "executed": "Executed",
+        "cancelled": "Cancelled",
+        "expired": "Expired",
+        "unknown": "Unknown"
+      }
+    },
+    "propose": {
+      "title": "Propose change",
+      "subtitle": "Draft a risk-parameter change as a multisig proposal with validated bounds and a decoded payload preview.",
+      "setterLabel": "Setter method",
+      "valueLabel": "New value",
+      "invalidJson": "Rate parameters must be a valid JSON object.",
+      "diffTitle": "Before / after diff",
+      "noChanges": "No parameter changes from current snapshot.",
+      "previewTitle": "Decoded payload preview",
+      "methodLabel": "Method",
+      "previewUnavailable": "Preview unavailable.",
+      "readOnlyBadge": "Read-only preview",
+      "checkingSigner": "Checking signer status...",
+      "nonSignerNotice": "Only registered multisig signers can submit proposals.",
+      "submit": "Submit proposal",
+      "submitting": "Submitting...",
+      "submitted": "Proposal submitted to the multisig contract.",
+      "viewProposal": "View proposal #{id}",
+      "viewMultisig": "View multisig proposals"
     }
   },
   "amm": {
@@ -704,6 +815,8 @@
     "spotPriceBA": "Spot Price (B → A)",
     "feeRate": "Fee Rate",
     "impactGuard": "Impact Guard",
+    "lockedLiquidity": "Locked Liquidity",
+    "lockedLiquidityTooltip": "Locked liquidity can never be withdrawn.",
     "minLiquidityFloor": "Min-Liquidity Floor",
     "totalLpSupply": "Total LP Supply",
     "accruedFeesA": "Accrued Fees (Token A)",
@@ -741,9 +854,14 @@
     "poolShareAfterDeposit": "Your pool share after deposit",
     "tokenAExcess": "Token A excess deposited",
     "tokenBExcess": "Token B excess deposited",
+    "minTokenAReceived": "Min Token A received ({slippage}% slippage)",
+    "minTokenBReceived": "Min Token B received ({slippage}% slippage)",
+    "minLpSharesMinted": "Min LP shares minted",
     "lpSharesToBurn": "LP shares to burn",
     "tokenAReturned": "Token A returned",
     "tokenBReturned": "Token B returned",
+    "minTokenAReturned": "Min Token A returned ({slippage}% slippage)",
+    "minTokenBReturned": "Min Token B returned ({slippage}% slippage)",
     "lpBalanceLower": "Your LP balance is lower than the requested shares.",
     "minimumFloorWarning": "This withdrawal would put a pool reserve below its minimum liquidity floor.",
     "txPending": "Transaction pending…",
@@ -789,7 +907,16 @@
     "swapConfirmed": "Swap confirmed!",
     "viewTx": "View transaction: {hash}",
     "swapFailed": "Swap failed:",
-    "autoRefreshed": "Quote reserves auto-refreshed on focus • Snapshot time: {time}"
+    "autoRefreshed": "Quote reserves auto-refreshed on focus • Snapshot time: {time}",
+    "guards": {
+      "below_min_swap_in": "Input amount is below the pool's minimum swap requirement.",
+      "zero_output": "Output amount rounds to zero; swap cannot proceed.",
+      "impact_exceeds_guard": "Price impact exceeds the pool's safety threshold.",
+      "below_min_liquidity": "Swap would deplete the pool reserve below its minimum liquidity floor."
+    },
+    "depositGuards": {
+      "below_min_liquidity": "First deposit must mint more LP shares than the minimum liquidity."
+    }
   },
   "portfolioRisk": {
     "title": "Portfolio risk",
@@ -828,6 +955,19 @@
       "withdraw": "Withdraw",
       "borrow": "Borrow",
       "repay": "Repay"
+    },
+    "kinds": {
+      "deposit": "Supply",
+      "withdraw": "Withdraw",
+      "borrow": "Borrow",
+      "repay": "Repay",
+      "swap": "Swap",
+      "addLiquidity": "Add liquidity",
+      "removeLiquidity": "Remove liquidity",
+      "approveProposal": "Approve proposal",
+      "executeProposal": "Execute proposal",
+      "liquidate": "Liquidate",
+      "setPause": "Set pause"
     }
   },
   "liquidate": {
@@ -866,43 +1006,51 @@
       "description": "Supply and borrow assets on Stellar with StellarLend, a Soroban-powered lending protocol (testnet)."
     },
     "markets": {
-      "title": "Markets - StellarLend",
+      "title": "Markets",
       "description": "Explore StellarLend markets: supply assets to earn yield or borrow against collateral on the Stellar testnet."
     },
     "amm": {
-      "title": "AMM Pool, Swap & Liquidity - StellarLend",
+      "title": "AMM Pool, Swap & Liquidity",
       "description": "Inspect the StellarLend AMM pool, get swap quotes, and manage your liquidity on Stellar."
     },
     "docs": {
-      "title": "Docs - StellarLend",
+      "title": "Docs",
       "description": "Learn how StellarLend works: markets, borrowing, flash loans, and governance on the Stellar testnet."
     },
     "flashLoans": {
-      "title": "Flash loans - StellarLend",
+      "title": "Flash loans",
       "description": "Borrow and repay within a single transaction using StellarLend flash loans on Soroban."
     },
     "history": {
-      "title": "History - StellarLend",
+      "title": "History",
       "description": "Review your StellarLend supply, borrow, withdraw, and repay transactions recorded on-chain."
     },
     "multisig": {
-      "title": "Multisig Governance - StellarLend",
+      "title": "Multisig Governance",
       "description": "Signer management and proposal execution for the StellarLend multisig contract."
     },
+    "vesting": {
+      "title": "Token Vesting - StellarLend",
+      "description": "Inspect your vesting grants, cliff and vested amounts, and submit full or partial claims."
+    },
     "multisigProposal": {
-      "title": "Multisig Proposal - StellarLend",
+      "title": "Multisig Proposal",
       "description": "Review and sign multisig governance proposals with the Freighter wallet."
     },
     "governance": {
-      "title": "Governance - StellarLend",
+      "title": "Governance",
       "description": "Track StellarLend governance state, risk configuration, and the on-chain audit log."
     },
+    "bridge": {
+      "title": "Bridge Status - StellarLend",
+      "description": "Read-only bridge health status showing active validators, quorum threshold, epoch, rate windows, roles, and escrowed balances."
+    },
     "adminEmergency": {
-      "title": "Emergency Administration - StellarLend",
+      "title": "Emergency Administration",
       "description": "Emergency circuit-breaker and granular pause controls for the StellarLend protocol."
     },
     "liquidate": {
-      "title": "Liquidate - StellarLend",
+      "title": "Liquidate",
       "description": "Repay an undercollateralised borrower's debt and claim collateral at a discount on StellarLend."
     }
   },
@@ -1035,6 +1183,84 @@
     "newQuorumThreshold": "New Quorum Threshold (u32 ≥ 1)",
     "newSignerAddresses": "New Signer Addresses (one G-address per line)",
     "submitProposal": "Submit Proposal with Freighter",
-    "submitting": "Submitting..."
+    "submitting": "Submitting...",
+    "actions": {
+      "status": {
+        "simulating": "Simulating transaction and cross-checking domain binding...",
+        "approved": "Proposal approval confirmed on Stellar!",
+        "executing": "Executing proposal on Soroban...",
+        "executed": "Proposal successfully executed!",
+        "cancelling": "Cancelling proposal on Soroban...",
+        "cancelled": "Proposal cancelled.",
+        "batchSubmitting": "Submitting atomic batch execution to Soroban...",
+        "batchExecuted": "Successfully executed batch of {count, plural, =1 {1 proposal} other {# proposals}} atomically!"
+      },
+      "titles": {
+        "approve": "Approve proposal",
+        "execute": "Execute proposal",
+        "cancel": "Cancel proposal",
+        "quorumRequired": "Proposal must reach quorum before execution",
+        "alreadyApproved": "Connected wallet already approved this proposal",
+        "refresh": "Refresh on-chain state"
+      },
+      "errors": {
+        "invalidParameters": "Invalid proposal parameters.",
+        "batchLimit": "Batch size exceeded: maximum 32 proposals per batch execution."
+      }
+    },
+    "templates": {
+      "InvokeContract": {
+        "description": "Call a function on a target Soroban contract with typed arguments."
+      },
+      "SetThreshold": {
+        "description": "Change the required number of signer approvals for quorum."
+      },
+      "RotateSigners": {
+        "description": "Replace the active multisig signer set with a new list of G-addresses."
+      }
+    },
+    "argTypes": {
+      "address": "Address (G.../C...)",
+      "amount": "Amount (i128 base units)",
+      "bool": "bool",
+      "symbol": "Symbol",
+      "string": "String"
+    }
+  },
+  "vesting": {
+    "title": "Token Vesting",
+    "subtitle": "Inspect your vesting grants, exact vested amounts, and submit full or partial claims.",
+    "notConfiguredTitle": "Vesting contract not configured",
+    "notConfiguredBody": "Set NEXT_PUBLIC_VESTING_CONTRACT_ID in your environment to load vesting grants and enable claims.",
+    "connectPrompt": "Connect your Stellar wallet to inspect your vesting grants and claim available tokens.",
+    "connectButton": "Connect wallet",
+    "loading": "Loading vesting grants...",
+    "loadError": "Failed to load vesting state.",
+    "pausedBanner": "The vesting contract is currently paused. Both full and partial claims are temporarily disabled.",
+    "mismatchWarning": "Computed vested total differs from the on-chain vested_at value.",
+    "totalVested": "Total Vested",
+    "claimableTotal": "Claimable Total",
+    "pausedDuration": "Paused (secs)",
+    "claimSectionTitle": "Claim Vested Tokens",
+    "claimAllButton": "Claim All",
+    "partialAmountLabel": "Partial Claim Amount",
+    "partialAmountPlaceholder": "Enter integer amount",
+    "claimPartialButton": "Claim Partial",
+    "partialInvalid": "Enter a valid positive amount.",
+    "partialExceeds": "Partial claim amount exceeds your claimable balance.",
+    "claimError": "Failed to submit claim transaction.",
+    "claimSuccess": "Claim submitted: {hash}",
+    "grantsTitle": "Your Grants",
+    "noGrants": "No vesting grants found for this wallet.",
+    "scheduleLinear": "Linear",
+    "scheduleMilestone": "Milestone",
+    "statusActive": "Active",
+    "statusRevoked": "Revoked",
+    "progressLabel": "{percent}% vested",
+    "grantTotal": "Total",
+    "grantVested": "Vested",
+    "grantClaimed": "Claimed",
+    "grantClaimable": "Claimable",
+    "grantStart": "Start"
   }
 }

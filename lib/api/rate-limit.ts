@@ -1,6 +1,18 @@
 export interface RateLimitResult {
   allowed: boolean;
   retryAfterSec: number;
+  limit: number;
+  remaining: number;
+  resetSec: number;
+}
+
+/** Standard X-RateLimit-* headers for a rate-limit decision. */
+export function rateLimitHeaders(result: RateLimitResult): Record<string, string> {
+  return {
+    "X-RateLimit-Limit": String(result.limit),
+    "X-RateLimit-Remaining": String(result.remaining),
+    "X-RateLimit-Reset": String(result.resetSec),
+  };
 }
 
 interface Bucket {
@@ -43,17 +55,35 @@ export class TokenBucketRateLimiter {
     );
     bucket.lastRefill = now;
 
-    if (bucket.tokens >= 1) {
+    const allowed = bucket.tokens >= 1;
+    if (allowed) {
       bucket.tokens -= 1;
-      return { allowed: true, retryAfterSec: 0 };
     }
 
-    const deficit = 1 - bucket.tokens;
-    const retryAfterSec =
+    const retryAfterSec = allowed
+      ? 0
+      : this.refillPerSecond === 0
+        ? 60
+        : Math.max(
+            1,
+            Math.ceil((1 - bucket.tokens) / this.refillPerSecond),
+          );
+    const remaining = Math.max(0, Math.floor(bucket.tokens));
+    const resetSec =
       this.refillPerSecond === 0
         ? 60
-        : Math.max(1, Math.ceil(deficit / this.refillPerSecond));
-    return { allowed: false, retryAfterSec };
+        : Math.max(
+            0,
+            Math.ceil((this.capacity - bucket.tokens) / this.refillPerSecond),
+          );
+
+    return {
+      allowed,
+      retryAfterSec,
+      limit: this.capacity,
+      remaining,
+      resetSec,
+    };
   }
 
   reset(): void {

@@ -26,9 +26,12 @@ vi.mock("@/components/wallet", () => ({
   })),
 }));
 
-// Mock actions
-vi.mock("@/lib/multisig/actions", () => ({
+// Mock reads & actions
+vi.mock("@/lib/multisig/reads", () => ({
   isSigner: vi.fn().mockResolvedValue(true),
+}));
+
+vi.mock("@/lib/multisig/actions", () => ({
   approveProposal: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
   executeProposal: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
   batchExecuteProposals: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
@@ -113,7 +116,7 @@ describe("ProposalActions Component", () => {
 
     const approveBtn = screen.getByTestId("btn-approve");
     expect((approveBtn as HTMLButtonElement).disabled).toBe(true);
-    expect(approveBtn.textContent).toContain("Approved ✓");
+    expect(approveBtn.textContent).toContain(enMessages.multisig.approvedCheck);
   });
 
   it("enables Execute and disables Approve on Passed proposal", async () => {
@@ -150,8 +153,10 @@ describe("ProposalActions Component", () => {
     fireEvent.click(approveBtn);
 
     expect(screen.getByTestId("action-confirmation-modal")).toBeDefined();
-    expect(screen.getByText(/Confirm approve Proposal #1/i)).toBeDefined();
-    expect(screen.getByText(/Domain-bound Authorization Security/i)).toBeDefined();
+    expect(screen.getByText(
+      enMessages.multisig.confirmActionTitle.replace("{action}", "approve").replace("{id}", "1"),
+    )).toBeDefined();
+    expect(screen.getByText(enMessages.multisig.domainBoundSecurity)).toBeDefined();
 
     // Cancel modal
     const cancelModalBtn = screen.getByTestId("btn-modal-cancel");
@@ -162,7 +167,32 @@ describe("ProposalActions Component", () => {
 
   it("ProposalActions shows Spanish approve button", () => {
     render(<ProposalActions proposal={activeProposal} isSignerOverride={true} />, undefined, "es", esMessages);
-    expect(screen.getByRole("button", { name: "Aprobar" })).toBeDefined();
+    expect(screen.getByRole("button", { name: esMessages.multisig.approve })).toBeDefined();
+    expect(screen.getByTestId("btn-approve").getAttribute("title")).toBe(
+      esMessages.multisig.actions.titles.approve,
+    );
+  });
+
+  it("re-renders the status message when the locale changes", async () => {
+    const ui = (locale: string, messages: typeof enMessages) => (
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <ProposalActions proposal={activeProposal} isSignerOverride={true} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = rtlRender(ui("en", enMessages));
+
+    fireEvent.click(screen.getByTestId("btn-approve"));
+    fireEvent.click(screen.getByTestId("btn-modal-confirm"));
+    await waitFor(() => {
+      expect(screen.getByTestId("status-message").textContent).toContain(
+        enMessages.multisig.actions.status.approved,
+      );
+    });
+
+    rerender(ui("es", esMessages));
+    expect(screen.getByTestId("status-message").textContent).toContain(
+      esMessages.multisig.actions.status.approved,
+    );
   });
 });
 
@@ -191,10 +221,10 @@ describe("BatchProposalActions Component", () => {
 
     fireEvent.click(checkbox1);
     expect((executeBtn as HTMLButtonElement).disabled).toBe(false);
-    expect(executeBtn.textContent).toContain("Execute Selected (1)");
+    expect(executeBtn.textContent).toContain(enMessages.multisig.executeSelected.replace("{count}", "1"));
 
     fireEvent.click(checkbox2);
-    expect(executeBtn.textContent).toContain("Execute Selected (2)");
+    expect(executeBtn.textContent).toContain(enMessages.multisig.executeSelected.replace("{count}", "2"));
   });
 
   it("enforces batch limit of maximum 32 proposals in UI", async () => {
@@ -207,7 +237,7 @@ describe("BatchProposalActions Component", () => {
     }
 
     const executeBtn = screen.getByTestId("btn-batch-execute-open");
-    expect(executeBtn.textContent).toContain("Execute Selected (32)");
+    expect(executeBtn.textContent).toContain(enMessages.multisig.executeSelected.replace("{count}", "32"));
 
     // 33rd checkbox should be disabled
     const cb33 = screen.getByTestId("checkbox-proposal-33");

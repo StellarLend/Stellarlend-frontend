@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 import {
   projectPosition,
+  projectAccruedInterest,
+  projectRepayBreakdown,
   maxAmount,
   floorToDecimals,
   liquidationPrice,
@@ -252,6 +254,97 @@ describe("maxAmount", () => {
       walletBalance: "200",
     });
     expect(maxOverBal).toBe("100");
+  });
+
+  it("repay max uses debtTotal when balance is sufficient and balance when not", () => {
+    const ledger: Ledger = {
+      USDC: { supplied: BigInt(0), borrowed: parseSafe("100", 7) },
+    };
+    const totalWithInterest = parseSafe("105.5", 7);
+
+    // Balance sufficient -> uses total debt (including accrued interest)
+    const maxSufficient = maxAmount({
+      mode: "repay",
+      symbol: "USDC",
+      ledger,
+      markets: MARKETS,
+      walletBalance: "200",
+      debtTotal: totalWithInterest,
+    });
+    expect(maxSufficient).toBe("105.5");
+
+    // Balance insufficient -> capped by wallet balance
+    const maxCapped = maxAmount({
+      mode: "repay",
+      symbol: "USDC",
+      ledger,
+      markets: MARKETS,
+      walletBalance: "80",
+      debtTotal: totalWithInterest,
+    });
+    expect(maxCapped).toBe("80");
+
+    // With buffer, still capped by wallet balance
+    const maxBuffered = maxAmount({
+      mode: "repay",
+      symbol: "USDC",
+      ledger,
+      markets: MARKETS,
+      walletBalance: "200",
+      debtTotal: totalWithInterest,
+      repayBufferBps: 10,
+    });
+    expect(parseFloat(maxBuffered!)).toBeGreaterThan(105.5);
+  });
+});
+
+describe("projectAccruedInterest", () => {
+  it("equals total after 0s elapsed", () => {
+    const res = projectAccruedInterest(100_000_000n, 105_000_000n, 500n, 0);
+    expect(res).toEqual({
+      principal: 100_000_000n,
+      accrued: 5_000_000n,
+      total: 105_000_000n,
+    });
+  });
+
+  it("grows monotonically with elapsed time (fast-check)", () => {
+    fc.assert(
+      fc.property(
+        fc.bigInt({ min: 0n, max: 10_000_000_000_000n }),
+        fc.bigInt({ min: 0n, max: 1_000_000_000_000n }),
+        fc.bigInt({ min: 0n, max: 10_000n }),
+        fc.integer({ min: 0, max: 86_400 }),
+        fc.integer({ min: 0, max: 86_400 }),
+        (principal, extraAccrued, rateBps, t1, dt) => {
+          const total = principal + extraAccrued;
+          const p1 = projectAccruedInterest(principal, total, rateBps, t1);
+          const p2 = projectAccruedInterest(principal, total, rateBps, t1 + dt);
+          expect(p2.total).toBeGreaterThanOrEqual(p1.total);
+          expect(p2.accrued).toBeGreaterThanOrEqual(p1.accrued);
+          expect(p1.accrued).toBeGreaterThanOrEqual(0n);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe("projectRepayBreakdown", () => {
+  it("pays accrued interest first, then principal", () => {
+    const partial = projectRepayBreakdown(100_000_000n, 5_000_000n, 20_000_000n);
+    expect(partial).toEqual({
+      remainingPrincipal: 85_000_000n,
+      remainingAccrued: 0n,
+      remainingTotal: 85_000_000n,
+    });
+
+    const interestOnly = projectRepayBreakdown(100_000_000n, 5_000_000n, 3_000_000n);
+    expect(interestOnly).toEqual({
+      remainingPrincipal: 100_000_000n,
+      remainingAccrued: 2_000_000n,
+      remainingTotal: 102_000_000n,
+    });
   });
 });
 

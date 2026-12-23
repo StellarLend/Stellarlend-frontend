@@ -2,7 +2,11 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { SUPPORTED_WALLETS, WalletAdapterEntry } from "@/lib/wallets";
+import {
+  SUPPORTED_WALLETS,
+  WalletAdapterEntry,
+  normalizeWalletError,
+} from "@/lib/wallets";
 
 interface WalletPickerModalProps {
   isOpen: boolean;
@@ -109,8 +113,8 @@ export function WalletPickerModal({
       await onSelectWallet(entry.id);
       onClose();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to connect wallet";
-      setErrorMessage(msg);
+      const { code } = normalizeWalletError(err);
+      setErrorMessage(t(`errors.${code}`));
     } finally {
       setLoadingId(null);
     }
