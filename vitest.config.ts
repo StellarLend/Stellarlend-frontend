@@ -10,6 +10,7 @@ export default defineConfig({
       },
     },
     test: {
+      server: { deps: { inline: ["next-intl"] } },
       environment: "jsdom",
       globals: true,
       setupFiles: ["./vitest.setup.ts"],

@@ -1,9 +1,10 @@
 "use client";
 
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { OracleAssetPrice, StalenessStatus } from "@/lib/oracle";
-import { formatAge, formatOraclePrice } from "@/lib/oracle";
+import { formatAge, priceToFloat } from "@/lib/oracle";
+import { formatCurrency, type Locale } from "@/lib/markets";
 
 export type OraclePanelProps = {
   prices: Record<string, OracleAssetPrice>;
@@ -62,6 +63,7 @@ export default function OraclePanel({
   isLoading = false,
 }: OraclePanelProps) {
   const t = useTranslations("market.oracle");
+  const locale = useLocale() as Locale;
   const priceList = Object.values(prices);
 
   return (
@@ -90,9 +92,17 @@ export default function OraclePanel({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {priceList.map((item) => {
             const hasRecord = item.price !== null && item.timestamp !== null;
-            const formattedPrice = hasRecord ? `$${formatOraclePrice(item.price!)}` : null;
-            const ageDisplay = hasRecord ? formatAge(item.ageSeconds) : null;
+            const formattedPrice = hasRecord
+              ? formatCurrency(priceToFloat(item.price), locale, 2)
+              : null;
+            const ageDisplay = hasRecord
+              ? item.ageSeconds !== null && item.ageSeconds < 0
+                ? t("clockSkew")
+                : formatAge(item.ageSeconds, locale)
+              : null;
             const hasBounds = item.bounds.min !== null || item.bounds.max !== null;
+            const formatPrice = (price: bigint) =>
+              formatCurrency(priceToFloat(price), locale, 2);
 
             return (
               <div
@@ -136,12 +146,12 @@ export default function OraclePanel({
                     <div className="flex justify-between">
                       <span>
                         {item.bounds.min !== null
-                          ? t("min", { price: `$${formatOraclePrice(item.bounds.min)}` })
+                          ? t("min", { price: formatPrice(item.bounds.min) })
                           : "Min: —"}
                       </span>
                       <span>
                         {item.bounds.max !== null
-                          ? t("max", { price: `$${formatOraclePrice(item.bounds.max)}` })
+                          ? t("max", { price: formatPrice(item.bounds.max) })
                           : "Max: —"}
                       </span>
                     </div>

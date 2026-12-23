@@ -36,6 +36,16 @@ vi.mock("@/lib/events", async (importOriginal) => {
   };
 });
 
+const mockHistoryCache = vi.hoisted(() => ({
+  load: vi.fn(),
+  merge: vi.fn(),
+  clear: vi.fn(),
+}));
+
+vi.mock("@/lib/history-cache", () => ({
+  historyCache: mockHistoryCache,
+}));
+
 const sampleDeposit: LendingEvent = {
   id: "deposit-event-1",
   kind: "deposit",
@@ -85,6 +95,9 @@ describe("History Component", () => {
     vi.clearAllMocks();
     window.history.replaceState(null, "", "/history");
     mockWallet.address = "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
+    mockHistoryCache.load.mockResolvedValue({ events: [] });
+    mockHistoryCache.merge.mockResolvedValue({ events: [] });
+    mockHistoryCache.clear.mockResolvedValue(undefined);
     mockEvents.getLendingEvents.mockResolvedValue({
       events: [],
       cursor: "cursor-1",
@@ -339,6 +352,91 @@ describe("History Component", () => {
     expect(await screen.findByTestId("history-populated")).toBeTruthy();
     expect(container.querySelector("time")).toBeNull();
     expect(screen.getByText("-")).toBeTruthy();
+  });
+
+  it("renders cached events before RPC resolves and shows cache provenance", async () => {
+    mockHistoryCache.load.mockResolvedValueOnce({
+      events: [sampleDeposit],
+      highestLedger: 1000,
+      oldestRpcLedger: 900,
+    });
+    mockEvents.getLendingEvents.mockReturnValueOnce(
+      new Promise(() => {})
+    );
+
+    renderHistory();
+
+    expect(await screen.findByTestId("history-populated")).toBeTruthy();
+    expect(screen.getByText("5 XLM")).toBeTruthy();
+    expect(screen.getByTestId("history-cache-note")).toBeTruthy();
+    expect(screen.getByText(/oldest event is stored in this browser at local cache ledger 1000/i)).toBeTruthy();
+  });
+
+  it("requests RPC events after the cached highest ledger", async () => {
+    mockHistoryCache.load.mockResolvedValueOnce({
+      events: [sampleDeposit],
+      highestLedger: 1000,
+      oldestRpcLedger: 900,
+    });
+    mockEvents.getLendingEvents.mockResolvedValueOnce({
+      events: [sampleBorrow],
+      cursor: "cursor-2",
+      hasMore: false,
+      oldestLedger: 900,
+      latestLedger: 1200,
+    });
+
+    renderHistory();
+
+    expect(await screen.findByTestId("history-populated")).toBeTruthy();
+    await waitFor(() => {
+      expect(mockEvents.getLendingEvents).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user: mockWallet.address,
+          startLedger: 1001,
+        })
+      );
+    });
+  });
+
+  it("clears only the address cache and reloads RPC history", async () => {
+    mockHistoryCache.load.mockResolvedValueOnce({
+      events: [sampleDeposit],
+      highestLedger: 1000,
+      oldestRpcLedger: 900,
+    });
+    mockEvents.getLendingEvents.mockResolvedValueOnce({
+      events: [sampleBorrow],
+      cursor: "cursor-2",
+      hasMore: false,
+    });
+
+    renderHistory();
+    expect(await screen.findByTestId("history-populated")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("history-clear-cache"));
+
+    await waitFor(() => {
+      expect(mockHistoryCache.clear).toHaveBeenCalledWith(
+        expect.objectContaining({
+          address: mockWallet.address,
+        })
+      );
+    });
+  });
+
+  it("falls back to RPC-only when cache loading throws", async () => {
+    mockHistoryCache.load.mockRejectedValueOnce(new Error("private mode"));
+    mockEvents.getLendingEvents.mockResolvedValueOnce({
+      events: [sampleBorrow],
+      cursor: "cursor-1",
+      hasMore: false,
+    });
+
+    renderHistory();
+
+    expect(await screen.findByTestId("history-populated")).toBeTruthy();
+    expect(screen.getAllByText("2 XLM").length).toBeGreaterThanOrEqual(1);
   });
 
   it("renders RPC error state with retry button", async () => {

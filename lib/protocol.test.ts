@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { xdr, scValToNative } from '@stellar/stellar-sdk';
 import { decodeProtocolMetricsScVal } from './protocol';
