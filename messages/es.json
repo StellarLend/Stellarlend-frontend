@@ -850,43 +850,43 @@
       "description": "Suministra y pide prestado activos en Stellar con StellarLend, un protocolo de préstamos impulsado por Soroban (testnet)."
     },
     "markets": {
-      "title": "Mercados - StellarLend",
+      "title": "Mercados",
       "description": "Explora los mercados de StellarLend: suministra activos para ganar rendimiento o pide prestado con garantías en la testnet de Stellar."
     },
     "amm": {
-      "title": "Pool AMM, intercambio y liquidez - StellarLend",
+      "title": "Pool AMM, intercambio y liquidez",
       "description": "Consulta el pool AMM de StellarLend, obtén cotizaciones de intercambio y gestiona tu liquidez en Stellar."
     },
     "docs": {
-      "title": "Documentación - StellarLend",
+      "title": "Documentación",
       "description": "Aprende cómo funciona StellarLend: mercados, préstamos, préstamos flash y gobernanza en la testnet de Stellar."
     },
     "flashLoans": {
-      "title": "Préstamos flash - StellarLend",
+      "title": "Préstamos flash",
       "description": "Pide prestado y devuelve el importe en una sola transacción con los préstamos flash de StellarLend en Soroban."
     },
     "history": {
-      "title": "Historial - StellarLend",
+      "title": "Historial",
       "description": "Revisa tus transacciones de suministro, préstamo, retirada y pago registradas en la cadena por StellarLend."
     },
     "multisig": {
-      "title": "Gobernanza multifirma - StellarLend",
+      "title": "Gobernanza multifirma",
       "description": "Gestión de firmantes y ejecución de propuestas del contrato multifirma de StellarLend."
     },
     "multisigProposal": {
-      "title": "Propuesta multifirma - StellarLend",
+      "title": "Propuesta multifirma",
       "description": "Revisa y firma propuestas de gobernanza multifirma con la cartera Freighter."
     },
     "governance": {
-      "title": "Gobernanza - StellarLend",
+      "title": "Gobernanza",
       "description": "Consulta el estado de gobernanza de StellarLend, la configuración de riesgos y el registro de auditoría en la cadena."
     },
     "adminEmergency": {
-      "title": "Administración de emergencia - StellarLend",
+      "title": "Administración de emergencia",
       "description": "Controles de emergencia y pausas granulares para el protocolo StellarLend."
     },
     "liquidate": {
-      "title": "Liquidar - StellarLend",
+      "title": "Liquidar",
       "description": "Repaga la deuda de un prestatario subcolateralizado y reclama colateral con descuento en StellarLend."
     }
   },
