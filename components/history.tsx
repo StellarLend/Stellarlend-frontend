@@ -6,13 +6,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useWallet } from "@/components/wallet";
 import {
   formatLendingAmount,
-  formatRelativeTime,
   getLendingEvents,
   getTxExplorerUrl,
   type LendingEvent,
   type LendingEventKind,
 } from "@/lib/events";
 import { downloadHistoryCsv } from "@/lib/history-export";
+import { RelativeTime } from "@/components/ui/relative-time";
+import { useNow } from "@/hooks/use-now";
 
 const VALID_KINDS: readonly LendingEventKind[] = [
   "deposit",
@@ -45,6 +46,8 @@ export default function History() {
   const locale = useLocale();
   const t = useTranslations("history");
   const { address, connect } = useWallet();
+  // Single interval for the whole table so relative labels refresh every minute.
+  const now = useNow(60_000);
 
   let searchParams: ReturnType<typeof useSearchParams> | null = null;
   let router: ReturnType<typeof useRouter> | null = null;
@@ -511,10 +514,6 @@ export default function History() {
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]/50">
                   {filteredEvents.map((ev) => {
-                    const dateStr =
-                      ev.timestamp > 0
-                        ? new Date(ev.timestamp * 1000).toLocaleString(locale)
-                        : "-";
                     return (
                       <tr
                         key={ev.id}
@@ -535,11 +534,12 @@ export default function History() {
                         <td className="px-4 py-3.5 tabular-nums text-[var(--muted)]">
                           {`${formatLendingAmount(ev.after)} ${t("asset")}`}
                         </td>
-                        <td
-                          className="px-4 py-3.5 whitespace-nowrap text-[var(--muted)]"
-                          title={dateStr}
-                        >
-                          {formatRelativeTime(ev.timestamp, locale)}
+                        <td className="px-4 py-3.5 whitespace-nowrap text-[var(--muted)]">
+                          <RelativeTime
+                            timestampSeconds={ev.timestamp}
+                            locale={locale}
+                            now={now}
+                          />
                         </td>
                         <td className="px-4 py-3.5 text-right whitespace-nowrap">
                           <a

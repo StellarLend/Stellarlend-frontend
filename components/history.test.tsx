@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "@/messages/en.json";
+import esMessages from "@/messages/es.json";
 import History from "./history";
 import type { LendingEvent } from "@/lib/events";
 
@@ -68,9 +69,12 @@ const sampleWithdraw: LendingEvent = {
   txHash: "c".repeat(64),
 };
 
-function renderHistory() {
+function renderHistory(locale: string = "en") {
   return render(
-    <NextIntlClientProvider locale="en" messages={messages}>
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "es" ? esMessages : messages}
+    >
       <History />
     </NextIntlClientProvider>
   );
@@ -88,7 +92,10 @@ describe("History Component", () => {
     });
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it("renders disconnected state when wallet is not connected", async () => {
     mockWallet.address = null;
@@ -266,6 +273,72 @@ describe("History Component", () => {
     expect(screen.getAllByText("2 XLM").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("1 XLM")).toBeNull();
     expect(mockEvents.getLendingEvents).toHaveBeenCalledTimes(3);
+  });
+
+  it("renders timestamps as <time> with ISO dateTime and sr-only absolute text in es", async () => {
+    const timestamp = Date.UTC(2026, 0, 1) / 1000; // 2026-01-01T00:00:00.000Z
+    mockEvents.getLendingEvents.mockResolvedValueOnce({
+      events: [{ ...sampleDeposit, timestamp }],
+      cursor: "",
+      hasMore: false,
+    });
+
+    const { container } = renderHistory("es");
+
+    expect(await screen.findByTestId("history-populated")).toBeTruthy();
+    const time = container.querySelector(
+      "time[datetime='2026-01-01T00:00:00.000Z']"
+    );
+    expect(time).toBeTruthy();
+
+    const absolute = new Intl.DateTimeFormat("es", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(timestamp * 1000));
+    const srOnly = time?.querySelector(".sr-only");
+    expect(srOnly?.textContent).toBe(absolute);
+    // Absolute time is not hover-only: it is in the accessibility tree,
+    // with title kept as a hover extra.
+    expect(time?.getAttribute("title")).toBe(absolute);
+  });
+
+  it("refreshes relative labels every 60 seconds", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:30.000Z"));
+    const timestamp = Date.UTC(2026, 0, 1) / 1000;
+    mockEvents.getLendingEvents.mockResolvedValueOnce({
+      events: [{ ...sampleDeposit, timestamp }],
+      cursor: "",
+      hasMore: false,
+    });
+
+    renderHistory();
+    // Flush the getLendingEvents promise under fake timers.
+    await act(async () => {});
+
+    expect(screen.getByTestId("history-populated")).toBeTruthy();
+    expect(screen.getByText(/30 seconds ago/)).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(screen.getByText(/1 minute ago/)).toBeTruthy();
+    expect(screen.queryByText(/30 seconds ago/)).toBeNull();
+  });
+
+  it("renders '-' without a <time> element for timestamp <= 0", async () => {
+    mockEvents.getLendingEvents.mockResolvedValueOnce({
+      events: [{ ...sampleDeposit, timestamp: 0 }],
+      cursor: "",
+      hasMore: false,
+    });
+
+    const { container } = renderHistory();
+
+    expect(await screen.findByTestId("history-populated")).toBeTruthy();
+    expect(container.querySelector("time")).toBeNull();
+    expect(screen.getByText("-")).toBeTruthy();
   });
 
   it("renders RPC error state with retry button", async () => {
