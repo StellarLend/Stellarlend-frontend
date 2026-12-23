@@ -312,14 +312,43 @@ export function isPositionLiquidatable(
     return { liquidatable: false, reason: 'Position is healthy' };
   }
 
-  // Check grace period
-  const timeSinceUpdate = currentTime - position.lastUpdateTimestamp * 1000;
-  if (timeSinceUpdate < params.gracePeriodSeconds * 1000) {
-    return {
-      liquidatable: false,
-      reason: 'Position is in grace period',
-    };
+  // Check grace period (0 means the contract has no unhealthy timestamp)
+  if (position.lastUpdateTimestamp > 0 && params.gracePeriodSeconds > 0) {
+    const timeSinceUpdate = currentTime - position.lastUpdateTimestamp * 1000;
+    if (timeSinceUpdate < params.gracePeriodSeconds * 1000) {
+      return {
+        liquidatable: false,
+        reason: 'Position is in grace period',
+      };
+    }
   }
 
   return { liquidatable: true };
+}
+
+/**
+ * Returns the seconds remaining in the liquidation grace window, or null when
+ * the borrower has no recorded unhealthy timestamp (or no grace period).
+ */
+export function getGracePeriodRemainingSeconds(
+  position: BorrowerPosition,
+  params: Pick<LiquidationParams, "gracePeriodSeconds">,
+  referenceTimeSeconds: number,
+): number | null {
+  if (position.lastUpdateTimestamp <= 0 || params.gracePeriodSeconds <= 0) {
+    return null;
+  }
+  const graceEndsAt = position.lastUpdateTimestamp + params.gracePeriodSeconds;
+  const remaining = graceEndsAt - referenceTimeSeconds;
+  return remaining > 0 ? Math.ceil(remaining) : 0;
+}
+
+/**
+ * Formats a remaining grace duration as m:ss (e.g. 240 -> "4:00").
+ */
+export function formatGraceCountdown(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(safeSeconds / 60);
+  const seconds = safeSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
