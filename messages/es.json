@@ -382,7 +382,7 @@
     },
     "architecture": {
       "title": "Arquitectura",
-      "body": "Frontend en Next.js 15 (App Router), Freighter para firmas, Horizon para saldos y Soroban RPC para llamadas de contrato. El estado de las posiciones en esta versión es un libro de demostración local; la invocación del contrato se configura mediante variables de entorno."
+      "body": "Frontend en Next.js 16 (App Router), Freighter y adaptadores de billetera para firmas, Horizon para saldos y Soroban RPC para llamadas de contrato. Con una billetera conectada en testnet y NEXT_PUBLIC_LENDING_CONTRACT_ID configurado, el mercado de XLM lee las posiciones y envía transacciones de depósito, préstamo, retiro y reembolso en cadena; sin billetera o sin configuración del contrato, la aplicación recurre a un libro de demostración local en el navegador."
     },
     "contracts": {
       "title": "Contratos desplegados (testnet)",
