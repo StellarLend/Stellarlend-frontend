@@ -1,0 +1,942 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "StellarLend Public Read API",
+    "version": "1.0.0",
+    "description": "Read-only, rate-limited JSON endpoints for StellarLend protocol state. Responses include weak ETag validators supporting conditional GETs via If-None-Match (304 Not Modified) and x-request-id headers for tracing. All i128 values are encoded as decimal strings."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current origin"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Public",
+      "description": "Public read endpoints for protocol metrics, positions, and markets."
+    }
+  ],
+  "paths": {
+    "/api/v1/protocol": {
+      "get": {
+        "operationId": "getProtocol",
+        "summary": "Get protocol-wide metrics",
+        "description": "Returns protocol-wide supply, borrow, utilization, and ledger information from the in-memory TTL cache.",
+        "tags": [
+          "Public"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/If-None-Match"
+          },
+          {
+            "$ref": "#/components/parameters/x-request-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Protocol metrics.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Cached for 15 seconds at the edge with stale-while-revalidate.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "Weak ETag validator for the response body. Send this value in `If-None-Match` to enable conditional requests.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^W/\"[0-9a-f]{16}\"$"
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              },
+              "X-Cache": {
+                "description": "Set to `stale` when the response was served from a stale cache entry after an upstream failure.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "stale"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified. Returned when the `If-None-Match` request header matches the current weak ETag.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Same cache policy as the corresponding 200 response.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "Weak ETag validator for the response body. Send this value in `If-None-Match` to enable conditional requests.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^W/\"[0-9a-f]{16}\"$"
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests. The per-client rate limit has been exhausted.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              },
+              "Retry-After": {
+                "description": "Whole seconds to wait before retrying the request.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. An unexpected error occurred.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Failed to read from Soroban RPC.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. The lending contract is not configured.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/positions/{address}": {
+      "get": {
+        "operationId": "getPosition",
+        "summary": "Get a position by Stellar address",
+        "description": "Returns collateral, debt, and health factor for a Stellar G-address from the in-memory TTL cache.",
+        "tags": [
+          "Public"
+        ],
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "description": "Stellar ed25519 public key (G-address) of the account.",
+            "schema": {
+              "type": "string",
+              "pattern": "^G[A-Z2-7]{55}$",
+              "examples": [
+                "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/If-None-Match"
+          },
+          {
+            "$ref": "#/components/parameters/x-request-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Position summary.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Cached for 10 seconds at the edge with stale-while-revalidate.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "Weak ETag validator for the response body. Send this value in `If-None-Match` to enable conditional requests.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^W/\"[0-9a-f]{16}\"$"
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              },
+              "X-Cache": {
+                "description": "Set to `stale` when the response was served from a stale cache entry after an upstream failure.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "stale"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified. Returned when the `If-None-Match` request header matches the current weak ETag.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Same cache policy as the corresponding 200 response.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "Weak ETag validator for the response body. Send this value in `If-None-Match` to enable conditional requests.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^W/\"[0-9a-f]{16}\"$"
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. The address is not a valid Stellar G-address.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests. The per-client rate limit has been exhausted.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              },
+              "Retry-After": {
+                "description": "Whole seconds to wait before retrying the request.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. An unexpected error occurred.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Failed to read from Soroban RPC.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. The lending contract is not configured.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/markets": {
+      "get": {
+        "operationId": "getMarkets",
+        "summary": "Get market snapshots",
+        "description": "Returns per-market supply and borrow APY, utilization, caps, oracle price, LTV, liquidation threshold, and active status.",
+        "tags": [
+          "Public"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/If-None-Match"
+          },
+          {
+            "$ref": "#/components/parameters/x-request-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Market snapshots.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Cached for 15 seconds at the edge with stale-while-revalidate.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "Weak ETag validator for the response body. Send this value in `If-None-Match` to enable conditional requests.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^W/\"[0-9a-f]{16}\"$"
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              },
+              "X-Cache": {
+                "description": "Set to `stale` when the response was served from a stale cache entry after an upstream failure.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "stale"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketsResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified. Returned when the `If-None-Match` request header matches the current weak ETag.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Same cache policy as the corresponding 200 response.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "Weak ETag validator for the response body. Send this value in `If-None-Match` to enable conditional requests.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^W/\"[0-9a-f]{16}\"$"
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests. The per-client rate limit has been exhausted.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              },
+              "Retry-After": {
+                "description": "Whole seconds to wait before retrying the request.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. An unexpected error occurred.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Failed to read from Soroban RPC.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. The lending contract is not configured.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Error responses are never cached (`no-store`).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "x-request-id": {
+                "description": "Request correlation identifier. A valid incoming `x-request-id` is echoed; otherwise a UUID is generated.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DecimalString": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "string",
+        "pattern": "^-?\\d+$"
+      },
+      "ApiErrorCode": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "string",
+        "enum": [
+          "INVALID_ADDRESS",
+          "CONTRACT_NOT_CONFIGURED",
+          "UPSTREAM_RPC_ERROR",
+          "RATE_LIMITED",
+          "INTERNAL_ERROR"
+        ]
+      },
+      "ApiErrorBody": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INVALID_ADDRESS",
+                  "CONTRACT_NOT_CONFIGURED",
+                  "UPSTREAM_RPC_ERROR",
+                  "RATE_LIMITED",
+                  "INTERNAL_ERROR"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ProtocolResponse": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "totalSupply": {
+            "type": "string",
+            "pattern": "^-?\\d+$"
+          },
+          "totalBorrow": {
+            "type": "string",
+            "pattern": "^-?\\d+$"
+          },
+          "utilizationBps": {
+            "type": "string",
+            "pattern": "^-?\\d+$"
+          },
+          "ledger": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+          }
+        },
+        "required": [
+          "totalSupply",
+          "totalBorrow",
+          "utilizationBps",
+          "ledger",
+          "fetchedAt"
+        ],
+        "additionalProperties": false
+      },
+      "PositionResponse": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "minLength": 1
+          },
+          "collateral": {
+            "type": "string",
+            "pattern": "^-?\\d+$"
+          },
+          "debt": {
+            "type": "string",
+            "pattern": "^-?\\d+$"
+          },
+          "healthFactor": {
+            "type": "string",
+            "pattern": "^-?\\d+$"
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+          }
+        },
+        "required": [
+          "address",
+          "collateral",
+          "debt",
+          "healthFactor",
+          "fetchedAt"
+        ],
+        "additionalProperties": false
+      },
+      "MarketsResponse": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "markets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "supplyApy": {
+                  "type": "number"
+                },
+                "borrowApy": {
+                  "type": "number"
+                },
+                "utilizationBps": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$"
+                },
+                "supplyCap": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$"
+                },
+                "borrowCap": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$"
+                },
+                "oraclePrice": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$"
+                },
+                "ltvBps": {
+                  "type": "number"
+                },
+                "liqThresholdBps": {
+                  "type": "number"
+                },
+                "active": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "symbol",
+                "name",
+                "supplyApy",
+                "borrowApy",
+                "utilizationBps",
+                "supplyCap",
+                "borrowCap",
+                "oraclePrice",
+                "ltvBps",
+                "liqThresholdBps",
+                "active"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+          }
+        },
+        "required": [
+          "markets",
+          "fetchedAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "parameters": {
+      "If-None-Match": {
+        "name": "If-None-Match",
+        "in": "header",
+        "required": false,
+        "description": "Weak ETag from a previous response. Returns 304 Not Modified when it matches.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "x-request-id": {
+        "name": "x-request-id",
+        "in": "header",
+        "required": false,
+        "description": "Optional correlation identifier. Must match `^[A-Za-z0-9-]{8,64}$` to be echoed; otherwise a UUID is generated.",
+        "schema": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9-]{8,64}$"
+        }
+      }
+    }
+  }
+}

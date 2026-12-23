@@ -40,6 +40,7 @@ app/
   markets/page.tsx          /markets
   multisig/page.tsx         /multisig
   multisig/[id]/page.tsx    /multisig/[id]
+  api/v1/openapi.json/route.ts         /api/v1/openapi.json
   api/v1/positions/[address]/route.ts  /api/v1/positions/[address]
   api/v1/protocol/route.ts             /api/v1/protocol
 components/                  wallet provider, markets app
@@ -56,6 +57,8 @@ Read-only, rate-limited JSON endpoints backed by in-memory single-flight TTL cac
 - `GET /api/v1/markets` — per-market supply/borrow APY, utilization, supply/borrow caps, oracle price, LTV, liquidation threshold, and active status (`bigint` fields are encoded as decimal strings):
 
 Responses include weak `ETag` validators supporting conditional GETs (`If-None-Match`, returning `304 Not Modified`) and `x-request-id` headers for tracing.
+
+The machine-readable OpenAPI 3.1 specification is served at [`GET /api/v1/openapi.json`](/api/v1/openapi.json) and checked in as [`lib/api/openapi.snapshot.json`](./lib/api/openapi.snapshot.json).
 
 ```json
 {
