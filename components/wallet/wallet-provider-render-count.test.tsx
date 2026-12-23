@@ -6,7 +6,7 @@
  * Also acts as a regression guard: if the `useMemo` dependency array in
  * wallet-provider.tsx drifts, this test will catch extra renders.
  */
-import React, { useRef } from "react";
+import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 import { WalletProvider } from "./wallet-provider";
@@ -51,11 +51,8 @@ function makeAdapter(): WalletAdapter {
  * It only reads `address` from context, so it must NOT re-render when
  * unrelated context slices (e.g. isFunding) change.
  */
-function AddressConsumer({ onRender }: { onRender: () => void }) {
+function AddressConsumer() {
   const { address } = useWallet();
-  const renderCount = useRef(0);
-  renderCount.current += 1;
-  onRender();
   return <span data-testid="address">{address ?? "none"}</span>;
 }
 
@@ -66,7 +63,9 @@ describe("WalletProvider context memoisation", () => {
 
     render(
       <WalletProvider initialAdapter={adapter}>
-        <AddressConsumer onRender={() => renderCount++} />
+        <React.Profiler id="address-consumer" onRender={() => renderCount++}>
+          <AddressConsumer />
+        </React.Profiler>
       </WalletProvider>
     );
 
