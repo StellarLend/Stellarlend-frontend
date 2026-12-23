@@ -3,7 +3,7 @@
 import React from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { MARKETS, formatCompactCurrency, type Locale } from "@/lib/markets";
-import { fetchProtocol } from "@/lib/api/client";
+import { ApiClientError, fetchProtocol } from "@/lib/api/client";
 import type { ProtocolMetrics } from "@/lib/protocol";
 import { formatTokenDisplay, formatPercentFromBps } from "@/lib/format";
 
@@ -18,11 +18,13 @@ export function ProtocolStats({ initialMetrics = null, pollIntervalMs = 30_000 }
   const [metrics, setMetrics] = React.useState<ProtocolMetrics | null>(initialMetrics);
   const [isLoading, setIsLoading] = React.useState<boolean>(!initialMetrics);
   const [isDemoFallback, setIsDemoFallback] = React.useState<boolean>(false);
+  const nextAllowedAtRef = React.useRef<number>(0);
 
   React.useEffect(() => {
     let active = true;
 
     async function fetchMetrics() {
+      if (Date.now() < nextAllowedAtRef.current) return;
       try {
         const result = await fetchProtocol();
         if (!active) return;
@@ -33,8 +35,14 @@ export function ProtocolStats({ initialMetrics = null, pollIntervalMs = 30_000 }
           ledger: result.ledger,
         });
         setIsDemoFallback(false);
-      } catch {
+      } catch (error) {
         if (!active) return;
+        if (
+          error instanceof ApiClientError &&
+          error.retryAfterSec !== undefined
+        ) {
+          nextAllowedAtRef.current = Date.now() + error.retryAfterSec * 1000;
+        }
         setIsDemoFallback(true);
       } finally {
         if (active) {
