@@ -1,6 +1,7 @@
 import * as StellarSdk from "@stellar/stellar-sdk";
 import { config } from "./config";
 import type { AssetIdentity } from "./markets";
+import type { Signer } from "@/lib/wallets/types";
 
 export interface BalanceDetail {
   assetType: string;
@@ -291,6 +292,7 @@ export async function addTrustline(params: {
   limit?: string;
   horizonUrl?: string;
   networkPassphrase?: string;
+  signTransaction: Signer;
 }): Promise<{ hash: string }> {
   const horizonUrl = params.horizonUrl || config.horizon;
   const networkPassphrase = params.networkPassphrase || config.networkPassphrase;
@@ -319,10 +321,10 @@ export async function addTrustline(params: {
     networkPassphrase,
   });
 
-  const freighterApi = await import("@stellar/freighter-api");
-  const signed = await freighterApi.signTransaction(tx.toXDR(), { networkPassphrase });
-
-  const signedXdr = typeof signed === "string" ? signed : (signed as any)?.signedTxXdr;
+  const signedXdr = await params.signTransaction(tx.toXDR(), {
+    networkPassphrase,
+    accountToSign: params.address,
+  });
   if (!signedXdr) {
     throw new Error("Transaction was rejected or cancelled by user");
   }

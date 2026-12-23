@@ -24,6 +24,8 @@ export const publicRoutes: readonly { path: string; locales: readonly Locale[] }
   { path: "/history", locales },
   { path: "/liquidate", locales },
   { path: "/multisig", locales },
+  { path: "/vesting", locales },
+  { path: "/bridge", locales },
   { path: "/governance", locales },
 ];
 

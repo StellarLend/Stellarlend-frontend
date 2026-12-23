@@ -102,26 +102,20 @@ npm run build
 | `npm run test:integration` | Run the Vitest integration tests. |
 | `npm run check-lending-errors` | Check lending-contract error definitions against the frontend. |
 
-## TypeScript 7 and ESLint compatibility
+## TypeScript and ESLint compatibility
 
-TypeScript 7.0 does not provide the classic JavaScript compiler API that
-`eslint-config-next` / `typescript-eslint` still use. To keep the native
-TypeScript 7 `tsc` and a working ESLint parser, we deliberately install two
-compiler versions:
+The project installs TypeScript `^6.0.3` (currently resolved to `6.0.3` in
+`package-lock.json`). This single TypeScript 6 installation provides both the
+`tsc` CLI used by `npm run type-check` and the compiler API used by
+`eslint-config-next` / `typescript-eslint`.
 
-- `@typescript/native` is an npm alias for `typescript@7.0.2` and provides
-  the `tsc` CLI used by `npm run type-check` and the build.
-- `typescript` is an npm alias for `@typescript/typescript6@6.0.2` and provides
-  the TypeScript 6 compiler API used by `typescript-eslint`. This package
-  intentionally provides a `tsc6` CLI rather than replacing the native `tsc`.
+We are not using TypeScript 7 yet because it does not provide the classic
+JavaScript compiler API that `eslint-config-next` / `typescript-eslint` still
+use. Revisit the version when those tools support TypeScript 7.
 
-Do not replace the TypeScript 6 alias with TypeScript 7 or update these packages
-independently. Dependabot ignores both aliases until the parser officially
-supports TypeScript 7. Revisit the pairing when it does.
-
-After changing either alias, regenerate the npm lockfile with `npm install`
-and verify `npm run check-lockfile`, `npm run lint`, `npm run type-check`,
-`npm run build`, and `npm test`.
+After changing the TypeScript dependency, regenerate the npm lockfile with
+`npm install` and verify `npm run check-lockfile`, `npm run lint`, and
+`npm run type-check`.
 
 Reference: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-60
 
@@ -134,7 +128,9 @@ Reference: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#
 | `NEXT_PUBLIC_LENDING_CONTRACT_ID` | Deployed lending contract (testnet) |
 | `NEXT_PUBLIC_ORACLE_CONTRACT_ID` | Oracle Soroban contract |
 | `NEXT_PUBLIC_TOKEN_CONTRACT_ID` | Token Soroban contract |
+| `NEXT_PUBLIC_BRIDGE_CONTRACT_ID` | Optional bridge Soroban contract |
 | `NEXT_PUBLIC_MULTISIG_CONTRACT_ID` | Optional multisig Soroban contract |
+| `NEXT_PUBLIC_VESTING_CONTRACT_ID` | Optional vesting Soroban contract |
 | `NEXT_PUBLIC_AMM_CONTRACT_ID` | Deployed AMM pool contract |
 | `NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID` | Token A Soroban contract used by the pool |
 | `NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID` | Token B Soroban contract used by the pool |

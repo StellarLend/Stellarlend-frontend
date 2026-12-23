@@ -6,7 +6,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
-import { formatTokenAmount } from "./format";
+import { formatRelativeTimeFromNow, formatTokenAmount } from "./format";
 
 export { formatTokenAmount as formatLendingAmount };
 
@@ -227,31 +227,10 @@ export function formatRelativeTime(
   nowMs: number = Date.now()
 ): string {
   if (!timestampSeconds || timestampSeconds <= 0) return "-";
-  const diffSeconds = Math.floor((nowMs - timestampSeconds * 1000) / 1000);
+  const secondsFromNow = Math.floor((timestampSeconds * 1000 - nowMs) / 1000);
 
   try {
-    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-    if (diffSeconds < 60) {
-      return rtf.format(-Math.max(1, diffSeconds), "second");
-    }
-    const diffMinutes = Math.floor(diffSeconds / 60);
-    if (diffMinutes < 60) {
-      return rtf.format(-diffMinutes, "minute");
-    }
-    const diffHours = Math.floor(diffMinutes / 60);
-    if (diffHours < 24) {
-      return rtf.format(-diffHours, "hour");
-    }
-    const diffDays = Math.floor(diffHours / 24);
-    if (diffDays < 30) {
-      return rtf.format(-diffDays, "day");
-    }
-    const diffMonths = Math.floor(diffDays / 30);
-    if (diffMonths < 12) {
-      return rtf.format(-diffMonths, "month");
-    }
-    const diffYears = Math.floor(diffDays / 365);
-    return rtf.format(-diffYears, "year");
+    return formatRelativeTimeFromNow(secondsFromNow, locale);
   } catch {
     const d = new Date(timestampSeconds * 1000);
     return d.toLocaleDateString();
