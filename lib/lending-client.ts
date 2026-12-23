@@ -25,6 +25,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { decodeContractError, type DecodedContractError } from "@/lib/errors/decode";
+import type { Signer } from "@/lib/wallets/types";
 
 export const HEALTH_FACTOR_SCALE = 10_000n;
 export const HEALTH_FACTOR_NO_DEBT = 100_000_000n;
@@ -134,8 +135,8 @@ function failed(error: unknown, hash: string | null = null): LendingTx {
 }
 
 /**
- * Submit a lending action: validate, simulate and prepare, request a Freighter
- * signature after verifying the network, submit, then poll for a terminal
+ * Submit a lending action: validate, simulate and prepare, request a signature
+ * from the connected wallet adapter, submit, then poll for a terminal
  * result. Never retries an uncertain submission.
  *
  * The returned value always represents the real outcome; `onUpdate` receives
@@ -145,8 +146,10 @@ export async function submitLendingAction(
   address: string,
   action: LendingAction,
   amount: bigint,
+  options: { signTransaction: Signer; networkPassphrase: string },
   onUpdate?: (tx: LendingTx) => void,
 ): Promise<LendingTx> {
+  const { signTransaction, networkPassphrase } = options;
   const notify = (tx: LendingTx) => {
     onUpdate?.(tx);
     return tx;
@@ -160,23 +163,11 @@ export async function submitLendingAction(
   }
 
   try {
-    const freighter = await import("@stellar/freighter-api");
-    const network = await freighter.getNetwork();
-    if (network.error) return notify(decoded("failed", network.error.message));
-    if (network.networkPassphrase !== NETWORK_PASSPHRASE) {
-      return notify(
-        decoded(
-          "failed",
-          `Freighter is on ${network.network ?? "an unknown network"}. Switch to Stellar testnet before signing.`,
-        ),
-      );
-    }
-
     const rpcServer = server();
     const account = await rpcServer.getAccount(address);
     const transaction = new TransactionBuilder(account, {
       fee: BASE_FEE,
-      networkPassphrase: NETWORK_PASSPHRASE,
+      networkPassphrase,
     })
       .addOperation(
         new Contract(config.lendingId).call(
@@ -194,13 +185,13 @@ export async function submitLendingAction(
     }
     const prepared = await rpcServer.prepareTransaction(transaction);
     notify({ status: "pending", hash: null, error: null });
-    const signed = await freighter.signTransaction(prepared.toXDR(), {
-      networkPassphrase: NETWORK_PASSPHRASE,
+    const signedXdr = await signTransaction(prepared.toXDR(), {
+      networkPassphrase,
+      accountToSign: address,
     });
-    if (signed.error) return notify(failed(signed.error.message));
-    if (!signed.signedTxXdr) return notify(decoded("failed", "Freighter did not return a signed transaction."));
+    if (!signedXdr) return notify(decoded("failed", "Wallet did not return a signed transaction."));
 
-    const signedTx = TransactionBuilder.fromXDR(signed.signedTxXdr, NETWORK_PASSPHRASE);
+    const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
     const submitted = await rpcServer.sendTransaction(signedTx);
     if (submitted.status === "ERROR") {
       return notify(failed(submitted.errorResult?.toXDR("base64") ?? "Soroban RPC rejected the transaction."));
