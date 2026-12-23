@@ -5,16 +5,17 @@ import {
 import type { xdr } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { simulateRead as simulateReadEntry } from "@/lib/soroban-read";
+import { ORACLE_PRICE_DECIMALS, STROOP_SCALE } from "@/lib/units";
 
 /**
  * Scale factor for on-chain oracle prices.
  *
  * In StellarLend (and standard Soroban token decimal conventions), oracle prices
- * are stored with 7 decimal places (10^7, matching PRICE_DIVISOR = 10_000_000).
+ * are stored with 7 decimal places (10^7, matching PRICE_DIVISOR = STROOP_SCALE).
  * e.g., $0.12 is represented as 1_200_000 i128, and $1.00 is represented as 10_000_000 i128.
  */
-export const ORACLE_PRICE_SCALE = BigInt(10_000_000);
-export const ORACLE_PRICE_DECIMALS = 7;
+export const ORACLE_PRICE_SCALE = STROOP_SCALE;
+export { ORACLE_PRICE_DECIMALS };
 
 /**
  * Maximum acceptable age of an oracle price in seconds before it is rejected

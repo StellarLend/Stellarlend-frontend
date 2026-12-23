@@ -11,7 +11,17 @@ import {
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { MARKETS } from "@/lib/markets";
+import { ORACLE_PRICE_DECIMALS, STROOP_SCALE } from "@/lib/units";
 import { ContractNotConfiguredError, UpstreamRpcError } from "./errors";
+
+function priceToOracleUnits(price: number): bigint {
+  const fixed = price.toFixed(ORACLE_PRICE_DECIMALS);
+  const [whole, fraction = ""] = fixed.split(".");
+  return (
+    BigInt(whole) * STROOP_SCALE +
+    BigInt(fraction.padEnd(ORACLE_PRICE_DECIMALS, "0"))
+  );
+}
 
 /**
  * Public, read-only source account used to build Soroban simulations.
@@ -243,7 +253,7 @@ export async function fetchMarkets(): Promise<MarketsSnapshot> {
                 Math.round((market.totalBorrow / market.totalSupply) * 10_000),
               )
             : 0n;
-      const defaultOraclePrice = BigInt(Math.round(market.price * 1e7));
+      const defaultOraclePrice = priceToOracleUnits(market.price);
 
       let supplyCap = 0n;
       let borrowCap = 0n;
