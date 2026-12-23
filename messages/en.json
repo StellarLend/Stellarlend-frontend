@@ -680,6 +680,26 @@
       "increase": "increase",
       "decrease": "decrease",
       "unknown": "unknown"
+    },
+    "propose": {
+      "title": "Propose change",
+      "subtitle": "Draft a risk-parameter change as a multisig proposal with validated bounds and a decoded payload preview.",
+      "setterLabel": "Setter method",
+      "valueLabel": "New value",
+      "invalidJson": "Rate parameters must be a valid JSON object.",
+      "diffTitle": "Before / after diff",
+      "noChanges": "No parameter changes from current snapshot.",
+      "previewTitle": "Decoded payload preview",
+      "methodLabel": "Method",
+      "previewUnavailable": "Preview unavailable.",
+      "readOnlyBadge": "Read-only preview",
+      "checkingSigner": "Checking signer status...",
+      "nonSignerNotice": "Only registered multisig signers can submit proposals.",
+      "submit": "Submit proposal",
+      "submitting": "Submitting...",
+      "submitted": "Proposal submitted to the multisig contract.",
+      "viewProposal": "View proposal #{id}",
+      "viewMultisig": "View multisig proposals"
     }
   },
   "amm": {

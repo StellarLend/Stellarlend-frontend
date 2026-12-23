@@ -3,8 +3,9 @@
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatDuration, shortenAddress } from "@/lib/format";
-import { explorer } from "@/lib/config";
+import { config, explorer } from "@/lib/config";
 import { AUDIT_PAGE_SIZE, type Field, type GovernanceSnapshot } from "@/lib/governance";
+import { ParamChangeForm } from "@/components/governance/param-change-form";
 
 const explorerAccount = (address: string) => `https://stellar.expert/explorer/testnet/account/${address}`;
 
@@ -64,10 +65,14 @@ export function GovernanceView({
   snapshot,
   auditLimit = AUDIT_PAGE_SIZE,
   contractId,
+  multisigContractId = config.multisigId,
+  signerStatus,
 }: {
   snapshot: GovernanceSnapshot | null;
   auditLimit?: number;
   contractId?: string;
+  multisigContractId?: string;
+  signerStatus?: boolean;
 }) {
   const t = useTranslations("governance");
   const locale = useLocale();
@@ -160,6 +165,13 @@ export function GovernanceView({
             <Val label={t("fields.oracleKey")} f={s.oracle} render={addressOf} unavailable={unavailable} />
           </Card>
         </div>
+
+        <ParamChangeForm
+          snapshot={s}
+          contractId={contractId}
+          multisigContractId={multisigContractId}
+          signerStatus={signerStatus}
+        />
 
         <section aria-label={t("audit.title")}>
           <div className="mb-2 flex items-baseline justify-between gap-4">
