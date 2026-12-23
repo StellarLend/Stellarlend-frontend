@@ -132,6 +132,8 @@
     "totalSupplied": "Total supplied",
     "yourPosition": "Your position",
     "trade": "Trade",
+    "tradeFallbackTitle": "Trade",
+    "closeTradePanel": "Close trade panel",
     "tradeAriaLabel": "Trade {symbol}",
     "addTrustline": "Add trustline",
     "addingTrustline": "Adding trustline...",

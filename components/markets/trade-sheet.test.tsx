@@ -2,11 +2,28 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "@/messages/en.json";
+import esMessages from "@/messages/es.json";
 import TradeSheet from "./trade-sheet";
+
+function renderTradeSheet(
+  ui: React.ReactNode,
+  locale: "en" | "es" = "en",
+) {
+  return render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "es" ? esMessages : enMessages}
+    >
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
 
 describe("TradeSheet", () => {
   it("renders nothing when closed", () => {
-    const { container } = render(
+    const { container } = renderTradeSheet(
       <TradeSheet open={false} onClose={vi.fn()}>
         <p>Trade content</p>
       </TradeSheet>,
@@ -16,7 +33,7 @@ describe("TradeSheet", () => {
   });
 
   it("renders an accessible named dialog and close button when open", async () => {
-    const { container } = render(
+    const { container } = renderTradeSheet(
       <TradeSheet
         open
         onClose={vi.fn()}
@@ -39,11 +56,25 @@ describe("TradeSheet", () => {
     expect(results.violations).toEqual([]);
   });
 
+  it("uses Spanish text for the close button and fallback title", () => {
+    renderTradeSheet(
+      <TradeSheet open onClose={vi.fn()}>
+        <p>Trade content</p>
+      </TradeSheet>,
+      "es",
+    );
+
+    expect(screen.getByRole("heading", { name: "Operar" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Cerrar panel de operaciones" }),
+    ).toBeInTheDocument();
+  });
+
   it("calls onClose once when Escape is pressed", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
 
-    render(
+    renderTradeSheet(
       <TradeSheet open onClose={onClose}>
         <p>Trade content</p>
       </TradeSheet>,
@@ -58,7 +89,7 @@ describe("TradeSheet", () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
 
-    render(
+    renderTradeSheet(
       <TradeSheet open onClose={onClose}>
         <p>Trade content</p>
       </TradeSheet>,
@@ -73,7 +104,7 @@ describe("TradeSheet", () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
 
-    render(
+    renderTradeSheet(
       <TradeSheet open onClose={onClose}>
         <button type="button">Continue</button>
       </TradeSheet>,
@@ -94,7 +125,7 @@ describe("TradeSheet", () => {
         </TradeSheet>
       </>
     );
-    const { rerender } = render(renderSheet(false));
+    const { rerender } = renderTradeSheet(renderSheet(false));
     const opener = screen.getByRole("button", { name: "Open trade" });
     opener.focus();
 
