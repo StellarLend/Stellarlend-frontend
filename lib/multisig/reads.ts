@@ -1,7 +1,6 @@
 import { rpc, xdr, scValToNative } from "@stellar/stellar-sdk";
 import { config } from "../config";
-import { simulateRead } from "../soroban-read";
-import { getRpcServer } from "../soroban";
+import { getRpcServer, simulateRead } from "../soroban-read";
 import { decodeProposalAction } from "./decode";
 import { effectiveStatus, estimateProposalExpiry } from "./status";
 import { Proposal, ProposalStatus } from "./types";

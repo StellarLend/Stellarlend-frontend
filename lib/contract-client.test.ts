@@ -75,6 +75,7 @@ import {
   DEFAULT_PAUSE_TTL_LEDGERS,
   type PauseType,
 } from "./contract-client";
+import { SimulationError } from "./soroban-read";
 
 const CONTRACT_ID = "CC4A6A46O2KQA7KEMOFK3TQ4YRSLCJ4ZP26SQWXIKNF4DTEX3BOL2HF6";
 const USER_ADDRESS = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -163,11 +164,19 @@ describe("lib/contract-client", () => {
         error: "HostError: Error(Contract, #2007)",
       });
 
-      await expect(
-        readContract("get_balance", [], CONTRACT_ID, "https://rpc.example.org"),
-      ).rejects.toThrow(
-        "Simulation error calling get_balance: HostError: Error(Contract, #2007)",
-      );
+      const error = await readContract(
+        "get_balance",
+        [],
+        CONTRACT_ID,
+        "https://rpc.example.org",
+      ).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(SimulationError);
+      expect(error).toMatchObject({
+        contractId: CONTRACT_ID,
+        method: "get_balance",
+        rpcError: "HostError: Error(Contract, #2007)",
+      });
     });
 
     it("rejects missing or invalid contract ids before making an RPC call", async () => {
