@@ -8,10 +8,10 @@ const mocks = vi.hoisted(() => ({
   position: { collateral: 50_000_000n, debt: 20_000_000n, health_factor: 20_000n } as Record<string, unknown>,
   debtPrincipal: 20_000_000n as unknown,
   debtTotal: 21_500_000n as unknown,
-  signResult: { signedTxXdr: "signed-xdr" } as { signedTxXdr?: string; error?: { message: string } },
+  signResult: "signed-xdr" as string,
   transactionResult: "SUCCESS" as "SUCCESS" | "FAILED" | "NOT_FOUND",
   sendTransaction: vi.fn(async (_transaction: unknown) => ({ hash: "test-hash", status: "PENDING" })),
-  signTransaction: vi.fn(async (..._args: unknown[]): Promise<{ signedTxXdr?: string; error?: { message: string } }> => ({ signedTxXdr: "signed-xdr" })),
+  signTransaction: vi.fn(async (_xdr: string, _opts?: { networkPassphrase?: string; accountToSign?: string }): Promise<string> => mocks.signResult),
 }));
 
 vi.mock("@stellar/stellar-sdk", () => {
@@ -71,19 +71,12 @@ vi.mock("@stellar/stellar-sdk", () => {
   };
 });
 
-vi.mock("@stellar/freighter-api", () => ({
-  getNetwork: vi.fn(async () => ({
-    network: mocks.network,
-    networkPassphrase: mocks.networkPassphrase,
-  })),
-  signTransaction: (...args: unknown[]) => mocks.signTransaction(...args),
-}));
-
 vi.mock("@/lib/config", () => ({
   config: {
     network: "testnet",
     rpc: "https://soroban-testnet.stellar.org",
     lendingId: "CC4A6A46O2KQA7KEMOFK3TQ4YRSLCJ4ZP26SQWXIKNF4DTEX3BOL2HF6",
+    networkPassphrase: "testnet-passphrase",
   },
 }));
 
@@ -106,7 +99,7 @@ describe("lending client", () => {
     mocks.position = { collateral: 50_000_000n, debt: 20_000_000n, health_factor: 20_000n };
     mocks.debtPrincipal = 20_000_000n;
     mocks.debtTotal = 21_500_000n;
-    mocks.signResult = { signedTxXdr: "signed-xdr" };
+    mocks.signResult = "signed-xdr";
     mocks.signTransaction.mockReset().mockImplementation(async () => mocks.signResult);
     mocks.sendTransaction.mockReset().mockResolvedValue({ hash: "test-hash", status: "PENDING" });
     mocks.transactionResult = "SUCCESS";
@@ -153,36 +146,43 @@ describe("lending client", () => {
 
   it("deposits with the caller and exact i128 amount, then signs, submits and confirms", async () => {
     const updates: string[] = [];
-    const result = await submitLendingAction("GUSER", "deposit", 10_000_000n, (tx) => updates.push(tx.status));
+    const result = await submitLendingAction(
+      "GUSER",
+      "deposit",
+      10_000_000n,
+      { signTransaction: mocks.signTransaction, networkPassphrase: "testnet-passphrase" },
+      (tx) => updates.push(tx.status)
+    );
 
     const operation = mocks.operations.find((entry) => entry.method === "deposit");
     expect(operation?.args).toEqual([{ address: "GUSER" }, { value: 10_000_000n }]);
-    expect(mocks.signTransaction).toHaveBeenCalledWith("transaction-xdr", { networkPassphrase: "testnet-passphrase" });
+    expect(mocks.signTransaction).toHaveBeenCalledWith("transaction-xdr", { networkPassphrase: "testnet-passphrase", accountToSign: "GUSER" });
     expect(mocks.sendTransaction).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ status: "confirmed", hash: "test-hash", error: null });
     expect(updates).toContain("pending");
   });
 
-  it("does not submit when Freighter rejects signing", async () => {
-    mocks.signResult = { error: { message: "User rejected the request" } };
-    const result = await submitLendingAction("GUSER", "borrow", 10_000_000n);
+  it("does not submit when signer rejects signing", async () => {
+    mocks.signTransaction.mockRejectedValueOnce(new Error("User rejected the request"));
+    const result = await submitLendingAction(
+      "GUSER",
+      "borrow",
+      10_000_000n,
+      { signTransaction: mocks.signTransaction, networkPassphrase: "testnet-passphrase" }
+    );
     expect(result.status).toBe("cancelled");
     expect(result.error?.name).toBe("UserRejected");
     expect(mocks.sendTransaction).not.toHaveBeenCalled();
   });
 
-  it("rejects the wrong network before reading or signing", async () => {
-    mocks.network = "PUBLIC";
-    mocks.networkPassphrase = "public-passphrase";
-    const result = await submitLendingAction("GUSER", "deposit", 10_000_000n);
-    expect(result.status).toBe("failed");
-    expect(mocks.signTransaction).not.toHaveBeenCalled();
-    expect(mocks.sendTransaction).not.toHaveBeenCalled();
-  });
-
   it("surfaces a simulated contract error with the decoded code", async () => {
     mocks.simulationError = "simulation failed: Error(Contract, #2007)";
-    const result = await submitLendingAction("GUSER", "borrow", 10_000_000n);
+    const result = await submitLendingAction(
+      "GUSER",
+      "borrow",
+      10_000_000n,
+      { signTransaction: mocks.signTransaction, networkPassphrase: "testnet-passphrase" }
+    );
     expect(result.status).toBe("failed");
     expect(result.error).toMatchObject({ code: 2007, name: "InsufficientCollateral" });
     expect(mocks.signTransaction).not.toHaveBeenCalled();
@@ -190,13 +190,23 @@ describe("lending client", () => {
 
   it("reports failed transaction status with the decoded contract error", async () => {
     mocks.transactionResult = "FAILED";
-    const result = await submitLendingAction("GUSER", "repay", 1_000n);
+    const result = await submitLendingAction(
+      "GUSER",
+      "repay",
+      1_000n,
+      { signTransaction: mocks.signTransaction, networkPassphrase: "testnet-passphrase" }
+    );
     expect(result.status).toBe("failed");
     expect(result.hash).toBe("test-hash");
   });
 
   it("rejects non-positive amounts without contacting the wallet", async () => {
-    const result = await submitLendingAction("GUSER", "deposit", 0n);
+    const result = await submitLendingAction(
+      "GUSER",
+      "deposit",
+      0n,
+      { signTransaction: mocks.signTransaction, networkPassphrase: "testnet-passphrase" }
+    );
     expect(result.status).toBe("failed");
     expect(result.error?.name).toBe("InvalidAmount");
     expect(mocks.signTransaction).not.toHaveBeenCalled();
@@ -205,7 +215,12 @@ describe("lending client", () => {
   it("times out without retrying an uncertain submission", async () => {
     mocks.transactionResult = "NOT_FOUND";
     vi.spyOn(Date, "now").mockReturnValueOnce(0).mockReturnValue(121_000);
-    const result = await submitLendingAction("GUSER", "withdraw", 1_000n);
+    const result = await submitLendingAction(
+      "GUSER",
+      "withdraw",
+      1_000n,
+      { signTransaction: mocks.signTransaction, networkPassphrase: "testnet-passphrase" }
+    );
     expect(result.status).toBe("timeout");
     expect(result.hash).toBe("test-hash");
     expect(mocks.sendTransaction).toHaveBeenCalledTimes(1);

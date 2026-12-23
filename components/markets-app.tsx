@@ -107,6 +107,7 @@ function MarketsAppInner() {
     isFunding,
     fundError,
     fundAccount,
+    signTransaction,
   } = useWallet();
   const tw = useTranslations("wallet");
   const locale = useLocale() as Locale;
@@ -521,21 +522,30 @@ function MarketsAppInner() {
         tx: { status: "pending", hash: null, error: null },
       });
       setTx({ status: "pending", hash: null, error: null });
-      const result = await submitLendingAction(address, action, n, (updatedTx) => {
-        setTx(updatedTx);
-        addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
-        // Persist to localStorage as soon as the hash is available.
-        if (updatedTx.hash && updatedTx.status === "pending") {
-          pendingTxs.record({
-            hash: updatedTx.hash,
-            action,
-            asset: sel.symbol,
-            amount: n.toString(),
-            submittedAt: Date.now(),
-            status: "pending",
-          });
+      const result = await submitLendingAction(
+        address,
+        action,
+        n,
+        {
+          signTransaction,
+          networkPassphrase: config.networkPassphrase,
+        },
+        (updatedTx) => {
+          setTx(updatedTx);
+          addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
+          // Persist to localStorage as soon as the hash is available.
+          if (updatedTx.hash && updatedTx.status === "pending") {
+            pendingTxs.record({
+              hash: updatedTx.hash,
+              action,
+              asset: sel.symbol,
+              amount: n.toString(),
+              submittedAt: Date.now(),
+              status: "pending",
+            });
+          }
         }
-      });
+      );
       if (result.status === "confirmed") {
         setAmt("");
         await refreshPosition();
