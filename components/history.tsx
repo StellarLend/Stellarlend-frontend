@@ -264,7 +264,6 @@ export default function History() {
     }),
     [address]
   );
-  const loadGenerationRef = useRef(0);
 
   const cancelLoadAll = useCallback(() => {
     if (abortControllerRef.current) {
@@ -278,7 +277,6 @@ export default function History() {
     async (nextCursor?: string) => {
       const generation = ++loadGenerationRef.current;
       if (!effectiveAddress) return;
-      const generation = loadGenerationRef.current;
       setError(null);
       if (nextCursor) {
         setLoadingMore(true);
