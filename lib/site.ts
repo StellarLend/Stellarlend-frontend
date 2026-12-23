@@ -23,6 +23,7 @@ const publicRoutes: readonly { path: string; locales: readonly Locale[] }[] = [
   { path: "/flash-loans", locales },
   { path: "/history", locales },
   { path: "/multisig", locales },
+  { path: "/vesting", locales },
   { path: "/bridge", locales },
   { path: "/governance", locales: [defaultLocale] },
 ];

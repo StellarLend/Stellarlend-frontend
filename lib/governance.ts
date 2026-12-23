@@ -161,6 +161,139 @@ export function decodeAuditEntries(raw: unknown): AuditLogEntry[] {
   return attachAuditDiffs(entries);
 }
 
+export type UpgradeStatus =
+  | "pending"
+  | "approved"
+  | "executed"
+  | "cancelled"
+  | "expired"
+  | "unknown";
+
+export type UpgradeProposal = {
+  id: number;
+  status: UpgradeStatus;
+  approvals: string[];
+  cancelled: boolean;
+};
+
+export type UpgradeSnapshot = {
+  currentVersion: Field<number>;
+  currentWasmHash: Field<string>;
+  requiredApprovals: Field<number>;
+  approvers: Field<string[]>;
+  minUpgradeDelayLedgers: Field<number>;
+  proposals: Field<UpgradeProposal[]>;
+};
+
+export const MAX_UPGRADE_PROPOSAL_PROBE = 20;
+
+export function decodeHexHash(raw: unknown): string {
+  if (raw instanceof Uint8Array) {
+    return Array.from(raw, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  if (typeof raw === "string") {
+    return raw.replace(/^0x/i, "").toLowerCase();
+  }
+  if (Array.isArray(raw) && raw.every((v) => typeof v === "number")) {
+    return raw.map((b) => (b & 0xff).toString(16).padStart(2, "0")).join("");
+  }
+  throw new Error("Invalid WASM hash");
+}
+
+export function decodeUpgradeStatus(raw: unknown): UpgradeStatus {
+  let key: string | null = null;
+  if (typeof raw === "string") {
+    key = raw.toLowerCase();
+  } else if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === "string") {
+    key = raw[0].toLowerCase();
+  } else if (raw && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    if (typeof obj.tag === "string") {
+      key = obj.tag.toLowerCase();
+    } else if (typeof obj.status === "string") {
+      key = obj.status.toLowerCase();
+    } else {
+      const firstKey = Object.keys(obj)[0];
+      if (firstKey) key = firstKey.toLowerCase();
+    }
+  }
+
+  switch (key) {
+    case "pending":
+    case "proposed":
+      return "pending";
+    case "approved":
+    case "ready":
+      return "approved";
+    case "executed":
+      return "executed";
+    case "cancelled":
+    case "canceled":
+      return "cancelled";
+    case "expired":
+      return "expired";
+    default:
+      return "unknown";
+  }
+}
+
+export function decodeUpgradeApprovals(raw: unknown): string[] {
+  if (!Array.isArray(raw)) throw new Error("Invalid approvals list");
+  return raw.map(String);
+}
+
+/**
+ * Reads contract upgrade state and discovers proposals by probing IDs from 1
+ * until `upgrade_status(proposal_id)` errors (bounded by `maxProposals`).
+ */
+export async function getUpgradeSnapshot(
+  read: ContractReader,
+  maxProposals = MAX_UPGRADE_PROPOSAL_PROBE,
+): Promise<UpgradeSnapshot> {
+  const [currentVersion, currentWasmHash, requiredApprovals, approvers, minUpgradeDelayLedgers] =
+    await Promise.all([
+      settle(read("current_version"), toNum),
+      settle(read("current_wasm_hash"), decodeHexHash),
+      settle(read("get_required_approvals"), toNum),
+      settle(read("get_upgrade_approvers"), decodeUpgradeApprovals),
+      settle(read("get_min_upgrade_delay_ledgers"), toNum),
+    ]);
+
+  const proposals: UpgradeProposal[] = [];
+  for (let id = 1; id <= maxProposals; id++) {
+    const idArg = [nativeToScVal(id, { type: "u64" })];
+    let rawStatus: unknown;
+    try {
+      rawStatus = await read("upgrade_status", idArg);
+    } catch {
+      break;
+    }
+
+    const [approvalsRes, cancelledRes] = await Promise.all([
+      settle(read("get_proposal_approvals", idArg), decodeUpgradeApprovals),
+      settle(read("is_upgrade_proposal_cancelled", idArg), Boolean),
+    ]);
+
+    const status = decodeUpgradeStatus(rawStatus);
+    const cancelled = cancelledRes.ok ? cancelledRes.value : status === "cancelled";
+    proposals.push({
+      id,
+      status: cancelled ? "cancelled" : status,
+      approvals: approvalsRes.ok ? approvalsRes.value : [],
+      cancelled,
+    });
+  }
+
+  return {
+    currentVersion,
+    currentWasmHash,
+    requiredApprovals,
+    approvers,
+    minUpgradeDelayLedgers,
+    proposals: { ok: true, value: proposals },
+  };
+}
+
 /**
  * Reads every governance getter concurrently (fixed number of calls, audit
  * log fetched in a single call). One failing read only marks that field.
