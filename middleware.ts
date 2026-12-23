@@ -3,25 +3,24 @@
  *
  * Runs on every HTML request. Applies next-intl locale routing, then injects:
  * - Content-Security-Policy (nonce-based, per-request)
- * - X-Content-Type-Options
- * - X-Frame-Options (belt-and-suspenders alongside CSP frame-ancestors)
- * - Referrer-Policy
- * - Permissions-Policy
+ * - Every static header from lib/security-headers.mjs
  *
- * HSTS and X-Content-Type-Options are also set in next.config.mjs headers()
- * for static asset responses; middleware handles the dynamic HTML pages.
+ * next.config.mjs headers() uses the same shared list for static asset
+ * responses that bypass middleware.
  */
 import { NextRequest, NextResponse } from "next/server";
 import createIntlMiddleware from "next-intl/middleware";
 import { buildCsp } from "@/lib/csp";
 import { parseRpcFallbackUrls } from "@/lib/rpc";
+import { SECURITY_HEADERS } from "@/lib/security-headers.mjs";
 import { routing } from "./i18n/routing";
 
 // Locale detection / prefix handling from next-intl (en default, /es prefix).
 const handleI18nRouting = createIntlMiddleware(routing);
 
-// Middleware runs on the Edge runtime by default in Next.js 15; exporting
-// `runtime = "edge"` here makes `next build` fail, so it is left implicit.
+// Middleware always runs on the Edge runtime in Next.js; exporting
+// `runtime = "edge"` is unnecessary (and can make `next build` fail), so it is
+// left implicit.
 
 export function middleware(request: NextRequest): NextResponse {
   // Generate a cryptographically random nonce for this request.
@@ -69,20 +68,9 @@ export function middleware(request: NextRequest): NextResponse {
   // The CSP_NONCE header is read in app/layout.tsx via headers().
   response.headers.set("x-nonce", nonce);
 
-  // Belt-and-suspenders anti-framing (complements CSP frame-ancestors)
-  response.headers.set("X-Frame-Options", "DENY");
-
-  // Prevent MIME-type sniffing
-  response.headers.set("X-Content-Type-Options", "nosniff");
-
-  // Limit referrer information sent on navigation
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-
-  // Permissions-Policy: disable sensors/camera/mic that this dapp never uses
-  response.headers.set(
-    "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
-  );
+  for (const { key, value } of SECURITY_HEADERS) {
+    response.headers.set(key, value);
+  }
 
   return response;
 }
