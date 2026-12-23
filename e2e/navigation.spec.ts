@@ -30,3 +30,29 @@ test.describe("Site Navigation", () => {
     await expect(page).toHaveURL(/\/($|en\/?$)/);
   });
 });
+
+test.describe("Mobile Navigation", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("opens the menu and navigates", async ({ page }) => {
+    await page.goto("/");
+
+    const menuButton = page.getByRole("button", { name: /^Menu$/i });
+    await expect(menuButton).toBeVisible();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+
+    await menuButton.click();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+
+    const mobileNavigation = page.getByRole("navigation", { name: "Mobile navigation" });
+    await expect(mobileNavigation).toBeVisible();
+    await mobileNavigation.getByRole("link", { name: /^Markets$/i }).click();
+
+    await expect(page).toHaveURL(/\/markets/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Markets");
+    await expect(page.getByRole("button", { name: /^Menu$/i })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+});

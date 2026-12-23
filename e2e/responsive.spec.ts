@@ -40,7 +40,15 @@ test.describe('mobile navigation', () => {
     await page.goto('/');
 
     const brandLink = page.getByRole('link', { name: /Stellar/i }).first();
-    const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+    const menuButton = page.getByRole('button', { name: /^Menu$/i });
+
+    await brandLink.focus();
+    await page.keyboard.press('Tab');
+    await expect(menuButton).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+
+    const navigation = page.getByRole('navigation', { name: 'Mobile navigation' });
     const navigationLinks = [
       navigation.getByRole('link', { name: /^Markets$/i }),
       navigation.getByRole('link', { name: /^History$/i }),
@@ -51,7 +59,6 @@ test.describe('mobile navigation', () => {
       navigation.getByRole('link', { name: /^Docs$/i }),
     ];
 
-    await brandLink.focus();
     for (const link of navigationLinks) {
       await page.keyboard.press('Tab');
       await expect(link).toBeFocused();
