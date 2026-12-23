@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { ConnectButton } from "@/components/wallet";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { MobileNav, type NavLink } from "@/components/mobile-nav";
 import { ProtocolStatusBanner } from "@/components/protocol-status";
 import { NetworkBanner } from "@/components/network-banner";
 
@@ -12,6 +13,22 @@ export function Header() {
   const t = useTranslations("nav");
   const vestingHref = locale === "es" ? "/es/vesting" : "/vesting";
   const bridgeHref = locale === "es" ? "/es/bridge" : "/bridge";
+  const prefix = locale === "es" ? "/es" : "";
+  const links: NavLink[] = [
+    { key: "markets", href: `${prefix}/markets`, label: t("markets") },
+    { key: "history", href: `${prefix}/history`, label: t("history") },
+    { key: "flashLoans", href: `${prefix}/flash-loans`, label: t("flashLoans") },
+    { key: "liquidate", href: `${prefix}/liquidate`, label: t("liquidate") },
+    { key: "amm", href: `${prefix}/amm`, label: t("amm") },
+    { key: "governance", href: `${prefix}/governance`, label: t("governance") },
+    { key: "docs", href: `${prefix}/docs`, label: t("docs") },
+    {
+      key: "github",
+      href: "https://github.com/StellarLend/Stellarlend-frontend",
+      label: t("github"),
+      external: true,
+    },
+  ];
 
   return (
     <>
@@ -30,22 +47,22 @@ export function Header() {
         </Link>
         <nav
           aria-label="Main navigation"
-          className="order-3 flex w-full min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pb-1 text-xs mut sm:order-none sm:w-auto sm:flex-1 sm:justify-center sm:gap-5 sm:overflow-visible sm:pb-0 sm:text-sm"
+          className="hidden w-full min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pb-1 text-xs mut sm:order-none sm:flex sm:w-auto sm:flex-1 sm:justify-center sm:gap-5 sm:overflow-visible sm:pb-0 sm:text-sm"
         >
-          <Link href={vestingHref} className="hover:text-white">{t("vesting")}</Link>
-          <Link href={bridgeHref} className="hover:text-white">{t("bridge")}</Link>
-          <Link href="/markets" className="hover:text-white">{t("markets")}</Link>
-          <Link href="/history" className="hover:text-white">{t("history")}</Link>
-          <Link href="/flash-loans" className="hover:text-white">{t("flashLoans")}</Link>
-          <Link href="/liquidate" className="hover:text-white">{t("liquidate")}</Link>
-          <Link href="/amm" className="hover:text-white">{t("amm")}</Link>
-          <Link href="/governance" className="hover:text-white">{t("governance")}</Link>
-          <Link href="/docs" className="hover:text-white">{t("docs")}</Link>
-          <a href="https://github.com/StellarLend/Stellarlend-frontend" className="hidden hover:text-white sm:inline">
-            {t("github")}
-          </a>
+          {links.map((link) =>
+            link.external ? (
+              <a key={link.key} href={link.href} className="hidden hover:text-white sm:inline">
+                {link.label}
+              </a>
+            ) : (
+              <Link key={link.key} href={link.href} className="hover:text-white">
+                {link.label}
+              </Link>
+            ),
+          )}
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <MobileNav links={links} />
           <LocaleSwitcher />
           <ConnectButton />
         </div>
