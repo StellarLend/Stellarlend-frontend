@@ -5,12 +5,12 @@ import { useTranslations } from "next-intl";
 import { useWallet } from "@/components/wallet";
 import { Proposal, parseMultisigError, MultisigActionStatus } from "@/lib/multisig/types";
 import {
-  isSigner,
   approveProposal,
   executeProposal,
   batchExecuteProposals,
   cancelProposal,
 } from "@/lib/multisig/actions";
+import { isSigner } from "@/lib/multisig/reads";
 import { config, txExplorer } from "@/lib/config";
 
 export interface ProposalActionsProps {

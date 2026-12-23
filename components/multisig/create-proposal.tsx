@@ -6,13 +6,13 @@ import { useTranslations } from "next-intl";
 import { useWallet } from "@/components/wallet";
 import { config } from "@/lib/config";
 import {
-  isSigner,
   buildProposalArgs,
   createProposal,
   ProposalActionType,
   ProposalActionParams,
   InvokeContractArgInput,
 } from "@/lib/multisig/actions";
+import { isSigner } from "@/lib/multisig/reads";
 import { decodeScVal, decodeProposalAction } from "@/lib/multisig/decode";
 import { parseMultisigError, MultisigActionStatus } from "@/lib/multisig/types";
 
