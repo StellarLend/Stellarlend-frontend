@@ -365,8 +365,8 @@ export default function SwapQuotePanel({
       </div>
 
       {/* Direction Switcher */}
-      <div className="my-5 flex items-center justify-between bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
-        <div className="flex items-center space-x-2 text-sm font-medium">
+      <div className="my-5 flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
+        <div className="flex items-center gap-2 text-sm font-medium">
           <span className="px-2.5 py-1 bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 rounded-lg">
             {tokenInSymbol}
           </span>

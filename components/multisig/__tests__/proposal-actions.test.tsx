@@ -26,9 +26,12 @@ vi.mock("@/components/wallet", () => ({
   })),
 }));
 
-// Mock actions
-vi.mock("@/lib/multisig/actions", () => ({
+// Mock reads & actions
+vi.mock("@/lib/multisig/reads", () => ({
   isSigner: vi.fn().mockResolvedValue(true),
+}));
+
+vi.mock("@/lib/multisig/actions", () => ({
   approveProposal: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
   executeProposal: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
   batchExecuteProposals: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),

@@ -93,7 +93,7 @@ export function AuditTimeline({
         {/* Filter by PauseType */}
         <div className="flex items-center gap-2">
           <label htmlFor="timeline-filter" className="text-xs mut">
-            Filter:
+            {t("filterLabel")}
           </label>
           <select
             id="timeline-filter"

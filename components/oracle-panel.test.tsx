@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import OraclePanel, { OracleStatusChip } from "./oracle-panel";
 import type { OracleAssetPrice } from "@/lib/oracle";
+import { formatCurrency } from "@/lib/markets";
 
-const messages = {
+const englishMessages = {
   market: {
     oracle: {
       title: "On-chain oracle prices",
@@ -19,6 +20,7 @@ const messages = {
       demoSource: "Demo price",
       updatedAgo: "Updated {time}",
       justNow: "just now",
+      clockSkew: "Clock skew detected; the oracle timestamp is ahead of the ledger.",
       staleWarning: "Stale price (>1h old): new borrows and liquidations will fail.",
       futureWarning: "Future-dated timestamp: contract rejects timestamp > ledger close time.",
       bounds: "Bounds",
@@ -32,9 +34,24 @@ const messages = {
   },
 };
 
-function renderWithIntl(ui: React.ReactElement) {
+const spanishMessages = {
+  market: {
+    oracle: {
+      ...englishMessages.market.oracle,
+      title: "Precios de oráculo en cadena",
+      fresh: "Fresco",
+      updatedAgo: "Actualizado {time}",
+      clockSkew: "Desfase de reloj: la marca temporal del oráculo está adelantada respecto al libro mayor.",
+    },
+  },
+};
+
+function renderWithIntl(ui: React.ReactElement, locale: "en" | "es" = "en") {
   return render(
-    <NextIntlClientProvider locale="en" messages={messages}>
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "en" ? englishMessages : spanishMessages}
+    >
       {ui}
     </NextIntlClientProvider>
   );
@@ -101,6 +118,26 @@ describe("OraclePanel", () => {
     expect(screen.getByText("Ledger time")).toBeInTheDocument();
   });
 
+  it("localizes price and age in Spanish", () => {
+    const prices: Record<string, OracleAssetPrice> = {
+      [dummyAsset]: {
+        assetId: dummyAsset,
+        symbol: "XLM",
+        price: 1_200_000n,
+        priceNumber: 0.12,
+        timestamp: 1_700_000_000n,
+        ageSeconds: 300,
+        status: "fresh",
+        bounds: { min: null, max: null },
+        source: "oracle",
+      },
+    };
+
+    renderWithIntl(<OraclePanel prices={prices} timeSource="ledger" />, "es");
+    expect(screen.getByText(formatCurrency(0.12, "es", 2))).toBeInTheDocument();
+    expect(screen.getByText("Actualizado hace 5 minutos")).toBeInTheDocument();
+  });
+
   it("renders warning banner for stale status", () => {
     const prices: Record<string, OracleAssetPrice> = {
       [dummyAsset]: {
@@ -143,6 +180,32 @@ describe("OraclePanel", () => {
     expect(
       screen.getByText(
         "Future-dated timestamp: contract rejects timestamp > ledger close time."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Updated Clock skew detected; the oracle timestamp is ahead of the ledger.")
+    ).toBeInTheDocument();
+  });
+
+  it("renders a translated clock-skew message in Spanish", () => {
+    const prices: Record<string, OracleAssetPrice> = {
+      [dummyAsset]: {
+        assetId: dummyAsset,
+        symbol: "USDC",
+        price: 10_000_000n,
+        priceNumber: 1,
+        timestamp: 1_700_000_000n,
+        ageSeconds: -10,
+        status: "future",
+        bounds: { min: null, max: null },
+        source: "oracle",
+      },
+    };
+
+    renderWithIntl(<OraclePanel prices={prices} timeSource="ledger" />, "es");
+    expect(
+      screen.getByText(
+        "Actualizado Desfase de reloj: la marca temporal del oráculo está adelantada respecto al libro mayor."
       )
     ).toBeInTheDocument();
   });

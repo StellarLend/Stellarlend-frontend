@@ -5,6 +5,8 @@ import {
   getMultisigOverview,
   getProposal,
   getProposalDetail,
+  getSigners,
+  isSigner,
   listProposals,
   clearProposalIdDiscoveryCache,
   probeProposalIds,
@@ -566,6 +568,35 @@ describe("Multisig Reads & Discovery", () => {
       expect(mockRpcServer.simulateTransaction).not.toHaveBeenCalled();
       expect(mockRpcServer.getLatestLedger).not.toHaveBeenCalled();
       expect(mockRpcServer.getEvents).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("getSigners and isSigner", () => {
+    it("reads signers and checks signer membership", async () => {
+      const mockRpcServer = {
+        simulateTransaction: vi.fn().mockResolvedValue(
+          createMockSimulationResponse(
+            xdr.ScVal.scvVec([
+              xdr.ScVal.scvString(signer1),
+              xdr.ScVal.scvString(signer2),
+            ])
+          )
+        ),
+      } as any;
+
+      const signers = await getSigners(contractId, mockRpcServer);
+      expect(signers).toEqual([signer1, signer2]);
+      expect(await isSigner(signer1, contractId, mockRpcServer)).toBe(true);
+      expect(await isSigner("GUNKNOWN", contractId, mockRpcServer)).toBe(false);
+    });
+
+    it("returns empty list when contractId is empty", async () => {
+      const mockRpcServer = {
+        simulateTransaction: vi.fn(),
+      } as any;
+
+      expect(await getSigners("", mockRpcServer)).toEqual([]);
+      expect(mockRpcServer.simulateTransaction).not.toHaveBeenCalled();
     });
   });
 

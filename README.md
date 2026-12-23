@@ -40,6 +40,7 @@ app/
   markets/page.tsx          /markets
   multisig/page.tsx         /multisig
   multisig/[id]/page.tsx    /multisig/[id]
+  api/v1/health/route.ts               /api/v1/health
   api/v1/positions/[address]/route.ts  /api/v1/positions/[address]
   api/v1/protocol/route.ts             /api/v1/protocol
 components/                  wallet provider, markets app
@@ -51,11 +52,12 @@ messages/                    en and es translations
 ## Public Read API
 Read-only, rate-limited JSON endpoints backed by in-memory single-flight TTL caches:
 
+- `GET /api/v1/health` — liveness and readiness (`{ status, version, checks: { config, rpc } }`). Shallow mode never performs network I/O and returns `200` with `Cache-Control: no-store`; `?deep=1` additionally probes Soroban RPC `getLatestLedger` with a ~2s timeout, returning `200` with `checks.rpc.latestLedger` or `503` with `checks.rpc.ok: false` and the error class. Deep mode is rate-limited; shallow mode is not. `version` reports the `package.json` version, overridden by `VERCEL_GIT_COMMIT_SHA` when present.
 - `GET /api/v1/protocol` — protocol-wide supply, borrow, utilization, and ledger
 - `GET /api/v1/positions/[address]` — per-address collateral, debt, and health factor
 - `GET /api/v1/markets` — per-market supply/borrow APY, utilization, supply/borrow caps, oracle price, LTV, liquidation threshold, and active status (`bigint` fields are encoded as decimal strings):
 
-Responses include weak `ETag` validators supporting conditional GETs (`If-None-Match`, returning `304 Not Modified`) and `x-request-id` headers for tracing.
+Responses include weak `ETag` validators supporting conditional GETs (`If-None-Match`, returning `304 Not Modified`) and `x-request-id` headers for tracing. Rate-limited routes return `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` (seconds until the bucket is full again) on every response, including `304`, `4xx`, and `5xx`; `429` responses also include `Retry-After`. If CORS is enabled in the future, add these `X-RateLimit-*` headers to `Access-Control-Expose-Headers` so browsers can read them.
 
 ```json
 {
@@ -102,26 +104,20 @@ npm run build
 | `npm run test:integration` | Run the Vitest integration tests. |
 | `npm run check-lending-errors` | Check lending-contract error definitions against the frontend. |
 
-## TypeScript 7 and ESLint compatibility
+## TypeScript and ESLint compatibility
 
-TypeScript 7.0 does not provide the classic JavaScript compiler API that
-`eslint-config-next` / `typescript-eslint` still use. To keep the native
-TypeScript 7 `tsc` and a working ESLint parser, we deliberately install two
-compiler versions:
+The project installs TypeScript `^6.0.3` (currently resolved to `6.0.3` in
+`package-lock.json`). This single TypeScript 6 installation provides both the
+`tsc` CLI used by `npm run type-check` and the compiler API used by
+`eslint-config-next` / `typescript-eslint`.
 
-- `@typescript/native` is an npm alias for `typescript@7.0.2` and provides
-  the `tsc` CLI used by `npm run type-check` and the build.
-- `typescript` is an npm alias for `@typescript/typescript6@6.0.2` and provides
-  the TypeScript 6 compiler API used by `typescript-eslint`. This package
-  intentionally provides a `tsc6` CLI rather than replacing the native `tsc`.
+We are not using TypeScript 7 yet because it does not provide the classic
+JavaScript compiler API that `eslint-config-next` / `typescript-eslint` still
+use. Revisit the version when those tools support TypeScript 7.
 
-Do not replace the TypeScript 6 alias with TypeScript 7 or update these packages
-independently. Dependabot ignores both aliases until the parser officially
-supports TypeScript 7. Revisit the pairing when it does.
-
-After changing either alias, regenerate the npm lockfile with `npm install`
-and verify `npm run check-lockfile`, `npm run lint`, `npm run type-check`,
-`npm run build`, and `npm test`.
+After changing the TypeScript dependency, regenerate the npm lockfile with
+`npm install` and verify `npm run check-lockfile`, `npm run lint`, and
+`npm run type-check`.
 
 Reference: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-60
 
@@ -134,7 +130,9 @@ Reference: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#
 | `NEXT_PUBLIC_LENDING_CONTRACT_ID` | Deployed lending contract (testnet) |
 | `NEXT_PUBLIC_ORACLE_CONTRACT_ID` | Oracle Soroban contract |
 | `NEXT_PUBLIC_TOKEN_CONTRACT_ID` | Token Soroban contract |
+| `NEXT_PUBLIC_BRIDGE_CONTRACT_ID` | Optional bridge Soroban contract |
 | `NEXT_PUBLIC_MULTISIG_CONTRACT_ID` | Optional multisig Soroban contract |
+| `NEXT_PUBLIC_VESTING_CONTRACT_ID` | Optional vesting Soroban contract |
 | `NEXT_PUBLIC_AMM_CONTRACT_ID` | Deployed AMM pool contract |
 | `NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID` | Token A Soroban contract used by the pool |
 | `NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID` | Token B Soroban contract used by the pool |
@@ -149,6 +147,7 @@ Reference: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#
 | `NEXT_PUBLIC_SITE_URL` | Public site URL |
 | `NEXT_PUBLIC_CSP_REPORT_URI` | Optional CSP violation reporting endpoint |
 | `NEXT_PUBLIC_ERROR_ENDPOINT` | Optional client error reporting endpoint |
+| `NEXT_PUBLIC_ERROR_SAMPLE_RATE` | Optional client error reporting sample rate (0 to 1) |
 | `NEXT_PUBLIC_ORACLE_MAX_AGE_SECONDS` | Optional testnet maximum oracle price age in seconds |
 | `NEXT_PUBLIC_USDC_ISSUER` | Optional USDC testnet asset issuer override |
 | `NEXT_PUBLIC_EURC_ISSUER` | Optional EURC testnet asset issuer override |

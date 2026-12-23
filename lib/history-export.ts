@@ -1,4 +1,5 @@
-import { TOKEN_SCALE, type LendingEvent } from "@/lib/events";
+import { type LendingEvent } from "@/lib/events";
+import { STROOP_DECIMALS, STROOP_SCALE } from "@/lib/units";
 
 export const CSV_HEADERS = [
   "timestamp",
@@ -20,20 +21,33 @@ export type EventsToCsvOptions = {
 export function formatCsvDecimalAmount(amount: bigint): string {
   const isNegative = amount < BigInt(0);
   const abs = isNegative ? -amount : amount;
-  const whole = abs / TOKEN_SCALE;
-  const fraction = (abs % TOKEN_SCALE).toString().padStart(7, "0").replace(/0+$/, "");
+  const whole = abs / STROOP_SCALE;
+  const fraction = (abs % STROOP_SCALE).toString().padStart(STROOP_DECIMALS, "0").replace(/0+$/, "");
   const sign = isNegative ? "-" : "";
   return fraction ? `${sign}${whole.toString()}.${fraction}` : `${sign}${whole.toString()}`;
 }
 
 /**
  * Neutralizes spreadsheet formula injection (CSV injection) and applies RFC-4180 escaping.
- * - Cells starting with =, +, -, @ are prefixed with a single quote (').
+ * - Cells starting with =, +, @, tab (\t), or carriage return (\r) are prefixed with a single quote (').
+ * - Cells starting with - are prefixed only when they are NOT a plain signed decimal number
+ *   (i.e. do not match /^-\d+(\.\d+)?$/). This preserves legitimate negative amounts like -5.25.
  * - Cells containing double quotes, commas, CR, or LF are wrapped in double quotes with internal quotes doubled.
  */
 export function escapeCsvCell(raw: string): string {
   const str = String(raw);
-  const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+
+  let safe = str;
+  if (/^[=+@\t\r]/.test(str)) {
+    // Formula triggers per OWASP: = + @ tab CR
+    safe = `'${str}`;
+  } else if (/^-/.test(str)) {
+    // Only prefix leading "-" if it is NOT a plain signed decimal number
+    if (!/^-\d+(\.\d+)?$/.test(str)) {
+      safe = `'${str}`;
+    }
+  }
+
   if (/[",\r\n]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`;
   }

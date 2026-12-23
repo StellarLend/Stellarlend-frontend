@@ -1,5 +1,5 @@
 import React from "react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { cn } from "./utils";
 
 export type ButtonVariant = "primary" | "ghost" | "danger";
