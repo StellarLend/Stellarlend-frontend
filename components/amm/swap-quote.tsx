@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useWallet } from "@/components/wallet";
+import { useTxCenter } from "@/components/tx-center";
 import {
   calculateEffectivePrice,
   minOutFromSlippage,
@@ -71,6 +72,7 @@ export default function SwapQuotePanel({
 }: SwapQuotePanelProps) {
   const t = useTranslations("amm");
   const { address } = useWallet();
+  const { track, addToast } = useTxCenter();
   const [snapshot, setSnapshot] = useState<PoolSnapshot | null>(initialSnapshot);
   const [direction, setDirection] = useState<Direction>("a_to_b");
   const [inputStr, setInputStr] = useState<string>("");
@@ -312,6 +314,12 @@ export default function SwapQuotePanel({
         quoteTimestamp: quoteTimestamp ?? Date.now(),
         feeBps,
       });
+      track({
+        hash,
+        action: "swap",
+        symbol: `${tokenInSymbol}→${tokenOutSymbol}`,
+        amount: amountIn.toString(),
+      });
       setSwapStatus("success");
       setSwapTxHash(hash);
       setInputStr("");
@@ -319,8 +327,18 @@ export default function SwapQuotePanel({
       await refreshSnapshot();
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
+      const message = contractErrorMessage(raw);
+      addToast({
+        action: "swap",
+        symbol: `${tokenInSymbol}→${tokenOutSymbol}`,
+        tx: {
+          status: "failed",
+          hash: null,
+          error: { name: "ContractError", code: 0, message, raw },
+        },
+      });
       setSwapStatus("error");
-      setSwapError(contractErrorMessage(raw));
+      setSwapError(message);
     }
   };
 
@@ -347,8 +365,8 @@ export default function SwapQuotePanel({
       </div>
 
       {/* Direction Switcher */}
-      <div className="my-5 flex items-center justify-between bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
-        <div className="flex items-center space-x-2 text-sm font-medium">
+      <div className="my-5 flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
+        <div className="flex items-center gap-2 text-sm font-medium">
           <span className="px-2.5 py-1 bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 rounded-lg">
             {tokenInSymbol}
           </span>

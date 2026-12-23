@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ContractNotConfiguredError, UpstreamRpcError } from "./errors";
+import { checkApiRateLimit, rateLimitHeaders } from "./rate-limit";
 import {
   ERROR_CACHE_CONTROL,
   type ApiErrorBody,
@@ -201,4 +202,37 @@ export function withRequestId<TContext = unknown>(
 
     return response;
   };
+}
+
+/**
+ * Applies the shared API rate limit and X-RateLimit-* headers to every
+ * response from a /api/v1 route, including errors and 304s.
+ */
+export function withRateLimit<TContext = unknown>(
+  handler: (request: Request, context: TContext, requestId: string) => Promise<Response>,
+) {
+  return withRequestId<TContext>(async (request, context, requestId) => {
+    const rate = checkApiRateLimit(request);
+    const headers = rateLimitHeaders(rate);
+    if (!rate.allowed) {
+      return errorResponse(
+        "RATE_LIMITED",
+        "Too many requests",
+        429,
+        { ...headers, "Retry-After": String(rate.retryAfterSec) },
+        requestId,
+      );
+    }
+
+    let response: Response;
+    try {
+      response = await handler(request, context, requestId);
+    } catch (error) {
+      response = mapApiError(error, requestId);
+    }
+    for (const [name, value] of Object.entries(headers)) {
+      response.headers.set(name, value);
+    }
+    return response;
+  });
 }

@@ -368,3 +368,74 @@ describe("TxToastRegion – announces via live region", () => {
     expect(region.textContent).toContain("Supply of XLM confirmed");
   });
 });
+
+describe("TxToastRegion – dedup and route persistence", () => {
+  it("deduplicates toasts with the same tx hash", () => {
+    function AddDuplicateHash() {
+      const { addToast } = useTxToasts();
+      return (
+        <button
+          onClick={() => {
+            addToast({
+              action: "swap",
+              symbol: "XLM→USDC",
+              tx: { status: "pending", hash: "same-hash-123", error: null },
+            });
+            addToast({
+              action: "swap",
+              symbol: "XLM→USDC",
+              tx: { status: "confirmed", hash: "same-hash-123", error: null },
+            });
+          }}
+        >
+          add-dup
+        </button>
+      );
+    }
+
+    render(
+      <Wrapper>
+        <AddDuplicateHash />
+      </Wrapper>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "add-dup" }));
+
+    const toasts = screen.getAllByRole("status").filter((el) =>
+      el.textContent?.includes("XLM→USDC"),
+    );
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].textContent).toContain("confirmed");
+  });
+
+  it("keeps a toast visible when child route changes under the same provider", () => {
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <TxToastsProvider>
+          <AddToastButton
+            tx={{ status: "pending", hash: "nav-hash", error: null }}
+          />
+          <TxToastRegion />
+        </TxToastsProvider>
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "add" }));
+    expect(
+      screen.getAllByRole("status").some((el) => el.textContent?.includes("Supply of XLM pending")),
+    ).toBe(true);
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <TxToastsProvider>
+          <div>Different route</div>
+          <TxToastRegion />
+        </TxToastsProvider>
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText("Different route")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("status").some((el) => el.textContent?.includes("Supply of XLM pending")),
+    ).toBe(true);
+  });
+});

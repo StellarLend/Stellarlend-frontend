@@ -270,6 +270,37 @@ describe("TradePreview – repay mode", () => {
 
     expect(screen.getByText("Borrow limit used")).toBeInTheDocument();
   });
+
+  it("shows post-repay remaining principal and interest separately", () => {
+    const projected = projectPosition(USDC_WITH_DEBT, MARKETS, MARKETS[1], "repay", "25");
+    expect(projected).not.toBeNull();
+
+    renderEn(
+      <TradePreview
+        currentCollateralUsd={100}
+        currentBorrowUsd={50}
+        currentLimitUsd={85}
+        currentHealth={85 / 50}
+        projected={projected}
+        repayBreakdown={{
+          currentPrincipal: parse("50", 7),
+          currentAccrued: parse("2.5", 7),
+          remainingPrincipal: parse("27.5", 7),
+          remainingAccrued: 0n,
+          decimals: 7,
+          symbol: "USDC",
+          isEstimate: true,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("preview-remaining-principal")).toBeInTheDocument();
+    expect(screen.getByTestId("preview-remaining-interest")).toBeInTheDocument();
+    expect(screen.getByText("Remaining principal")).toBeInTheDocument();
+    expect(screen.getByText("Remaining interest (est.)")).toBeInTheDocument();
+    expect(screen.getByText("27.5 USDC")).toBeInTheDocument();
+    expect(screen.getByText("0 USDC")).toBeInTheDocument();
+  });
 });
 
 // ─── empty / NaN amount ───────────────────────────────────────────────────────
@@ -387,5 +418,22 @@ describe("TradePreview – oracle guard", () => {
 
     expect(screen.getByTestId("oracle-guard-notice")).toBeInTheDocument();
     expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+});
+
+// ─── isolation ceiling notice ────────────────────────────────────────────────
+
+describe("TradePreview – isolation ceiling notice", () => {
+  it("renders alert when isolationNotice is provided", () => {
+    renderEn(
+      <TradePreview
+        {...ZERO_CURRENT}
+        projected={null}
+        isolationNotice="This borrow would exceed the remaining isolation debt ceiling (100 XLM)."
+      />,
+    );
+
+    expect(screen.getByTestId("isolation-ceiling-notice")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("isolation debt ceiling");
   });
 });

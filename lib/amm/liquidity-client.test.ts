@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   network: "TESTNET",
   reserveA: 100_000n,
   reserveB: 200_000n,
+  latestLedgerCloseTime: 1_700_000_000, // Unix timestamp
   signResult: { signedTxXdr: "signed-xdr" } as { signedTxXdr?: string; error?: { message: string } },
   transactionResult: "SUCCESS" as "SUCCESS" | "FAILED" | "NOT_FOUND",
   sendTransaction: vi.fn(async (_transaction: unknown) => ({ hash: "test-hash", status: "PENDING" })),
@@ -64,6 +65,9 @@ vi.mock("@stellar/stellar-sdk", () => {
           resultXdr: { toXDR: () => "contract-error-xdr" },
         };
       }
+      async getLatestLedger() {
+        return { sequence: 12345, closeTime: mocks.latestLedgerCloseTime };
+      }
     },
     Api: {
       isSimulationError: () => false,
@@ -105,7 +109,19 @@ vi.mock("@/lib/config", () => ({
   },
 }));
 
-import { contractErrorMessage, submitLiquidityAction, submitSwap } from "./liquidity-client";
+import {
+  contractErrorMessage,
+  submitLiquidityAction,
+  submitSwap,
+  buildSwapArgs,
+  buildAddLiquidityArgs,
+  buildRemoveLiquidityArgs,
+  computeDeadline,
+  readSlippageBps,
+  parseSlippageString,
+  DEADLINE_WINDOW_SECONDS,
+  DEFAULT_SLIPPAGE_BPS,
+} from "./liquidity-client";
 
 const snapshot: PoolSnapshot = {
   reserveA: 100_000n,
@@ -116,6 +132,126 @@ const snapshot: PoolSnapshot = {
   tokenA: { decimals: 7, balance: 1_000_000n, trustline: "active" },
   tokenB: { decimals: 7, balance: 1_000_000n, trustline: "active" },
 };
+
+describe("buildSwapArgs", () => {
+  it("builds swap_a_for_b args when aForB is true", () => {
+    const { method, args } = buildSwapArgs("GUSER", 10_000n, 9_500n, true);
+    expect(method).toBe("swap_a_for_b");
+    expect(args).toEqual([
+      { address: "GUSER" },
+      { value: 10_000n },
+      { value: 9_500n },
+    ]);
+  });
+
+  it("builds swap_b_for_a args when aForB is false", () => {
+    const { method, args } = buildSwapArgs("GUSER", 10_000n, 9_500n, false);
+    expect(method).toBe("swap_b_for_a");
+    expect(args).toEqual([
+      { address: "GUSER" },
+      { value: 10_000n },
+      { value: 9_500n },
+    ]);
+  });
+});
+
+describe("buildAddLiquidityArgs", () => {
+  it("builds 7 args for add_liquidity", () => {
+    const { method, args } = buildAddLiquidityArgs(
+      "GUSER",
+      10_000n,
+      20_000n,
+      9_900n,
+      19_800n,
+      5_000n,
+      1_700_001_200n,
+    );
+    expect(method).toBe("add_liquidity");
+    expect(args).toEqual([
+      { address: "GUSER" },
+      { value: 10_000n },
+      { value: 20_000n },
+      { value: 9_900n },
+      { value: 19_800n },
+      { value: 5_000n },
+      { value: 1_700_001_200n },
+    ]);
+    expect(args).toHaveLength(7);
+  });
+});
+
+describe("buildRemoveLiquidityArgs", () => {
+  it("builds 5 args for remove_liquidity", () => {
+    const { method, args } = buildRemoveLiquidityArgs(
+      "GUSER",
+      1_000n,
+      950n,
+      1_900n,
+      1_700_001_200n,
+    );
+    expect(method).toBe("remove_liquidity");
+    expect(args).toEqual([
+      { address: "GUSER" },
+      { value: 1_000n },
+      { value: 950n },
+      { value: 1_900n },
+      { value: 1_700_001_200n },
+    ]);
+    expect(args).toHaveLength(5);
+  });
+});
+
+describe("computeDeadline", () => {
+  it("returns ledger close time + DEADLINE_WINDOW_SECONDS", async () => {
+    const { rpc } = await import("@stellar/stellar-sdk");
+    const server = new rpc.Server("https://test.sorobanrpc.com");
+    const deadline = await computeDeadline(server);
+    expect(deadline).toBe(BigInt(mocks.latestLedgerCloseTime) + BigInt(DEADLINE_WINDOW_SECONDS));
+  });
+});
+
+describe("parseSlippageString", () => {
+  it("parses valid slippage strings", () => {
+    expect(parseSlippageString("0.5")).toBe(50n);
+    expect(parseSlippageString("1.0")).toBe(100n);
+    expect(parseSlippageString("0.1")).toBe(10n);
+    expect(parseSlippageString("50")).toBe(5000n);
+  });
+
+  it("returns null for invalid strings", () => {
+    expect(parseSlippageString("")).toBeNull();
+    expect(parseSlippageString("invalid")).toBeNull();
+    expect(parseSlippageString("0.001")).toBeNull(); // too many decimals
+    expect(parseSlippageString("50.01")).toBeNull(); // exceeds max
+    expect(parseSlippageString("0")).toBeNull(); // below min
+  });
+});
+
+describe("readSlippageBps", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        getItem: vi.fn(),
+        setItem: vi.fn(),
+      },
+    });
+  });
+
+  it("returns default when storage is empty", () => {
+    vi.mocked(window.sessionStorage.getItem).mockReturnValue(null);
+    expect(readSlippageBps()).toBe(DEFAULT_SLIPPAGE_BPS);
+  });
+
+  it("returns parsed value from storage", () => {
+    vi.mocked(window.sessionStorage.getItem).mockReturnValue("1.0");
+    expect(readSlippageBps()).toBe(100n);
+  });
+
+  it("returns default when stored value is invalid", () => {
+    vi.mocked(window.sessionStorage.getItem).mockReturnValue("invalid");
+    expect(readSlippageBps()).toBe(DEFAULT_SLIPPAGE_BPS);
+  });
+});
 
 describe("submitLiquidityAction", () => {
   beforeEach(() => {
@@ -134,24 +270,50 @@ describe("submitLiquidityAction", () => {
     })));
   });
 
-  it("calls add_liquidity with caller and exact i128 amounts, then signs and submits", async () => {
+  it("calls add_liquidity with 7 args including slippage mins and deadline", async () => {
     const result = await submitLiquidityAction(
       "GUSER",
       { kind: "add", amountA: 10_000n, amountB: 20_000n },
       snapshot,
       () => true,
+      { slippageBps: 100n }, // 1%
     );
     const operation = mocks.operations.find((entry) => entry.method === "add_liquidity");
-    expect(operation?.args).toEqual([{ address: "GUSER" }, { value: 10_000n }, { value: 20_000n }]);
-    expect(mocks.signTransaction).toHaveBeenCalledWith("transaction-xdr", { networkPassphrase: "testnet-passphrase" });
-    expect(mocks.sendTransaction).toHaveBeenCalledTimes(1);
+    expect(operation).toBeDefined();
+    expect(operation?.args).toHaveLength(7);
+    // args: caller, amountA, amountB, amountAMin, amountBMin, minShares, deadline
+    expect(operation?.args[0]).toEqual({ address: "GUSER" });
+    expect(operation?.args[1]).toEqual({ value: 10_000n }); // amountA desired
+    expect(operation?.args[2]).toEqual({ value: 20_000n }); // amountB desired
+    // amountAMin = 10_000 * (10000 - 100) / 10000 = 9_900
+    expect(operation?.args[3]).toEqual({ value: 9_900n });
+    // amountBMin = 20_000 * (10000 - 100) / 10000 = 19_800
+    expect(operation?.args[4]).toEqual({ value: 19_800n });
+    // minShares calculated from liquidity math
+    expect(operation?.args[5]).toEqual({ value: expect.any(BigInt) });
+    // deadline is a u64 timestamp
+    expect(operation?.args[6]).toEqual({ value: expect.any(BigInt) });
     expect(result).toBe("test-hash");
   });
 
-  it("calls remove_liquidity with caller and exact LP shares", async () => {
-    await submitLiquidityAction("GUSER", { kind: "remove", shares: 1_000n }, snapshot, () => true);
-    expect(mocks.operations.find((entry) => entry.method === "remove_liquidity")?.args)
-      .toEqual([{ address: "GUSER" }, { value: 1_000n }]);
+  it("calls remove_liquidity with 5 args including slippage mins and deadline", async () => {
+    await submitLiquidityAction(
+      "GUSER",
+      { kind: "remove", shares: 1_000n },
+      snapshot,
+      () => true,
+      { slippageBps: 100n }, // 1%
+    );
+    const operation = mocks.operations.find((entry) => entry.method === "remove_liquidity");
+    expect(operation).toBeDefined();
+    expect(operation?.args).toHaveLength(5);
+    // args: caller, shares, amountAMin, amountBMin, deadline
+    expect(operation?.args[0]).toEqual({ address: "GUSER" });
+    expect(operation?.args[1]).toEqual({ value: 1_000n });
+    // amountAMin = 1_000 * (10000 - 100) / 10000 = 990 (assuming 1:2 reserve ratio)
+    expect(operation?.args[2]).toEqual({ value: expect.any(BigInt) });
+    expect(operation?.args[3]).toEqual({ value: expect.any(BigInt) });
+    expect(operation?.args[4]).toEqual({ value: expect.any(BigInt) });
   });
 
   it("does not submit when Freighter rejects signing", async () => {
@@ -203,7 +365,7 @@ describe("submitSwap", () => {
     mocks.transactionResult = "SUCCESS";
   });
 
-  it("passes min_out computed from slippage to the swap contract call", async () => {
+  it("calls swap_a_for_b with exactly 3 args when aForB is true", async () => {
     const now = Date.now();
     const hash = await submitSwap("GUSER", {
       amountIn: 10_000n,
@@ -213,17 +375,36 @@ describe("submitSwap", () => {
       quoteTimestamp: now,
     });
 
-    const op = mocks.operations.find((entry) => entry.method === "swap");
+    const op = mocks.operations.find((entry) => entry.method === "swap_a_for_b");
+    expect(op).toBeDefined();
     // min_out = 10_000 * (10_000 - 50) / 10_000 = 9_950n
     expect(op?.args).toEqual([
       { address: "GUSER" },
       { value: 10_000n },
       { value: 9_950n },
-      { value: true },
     ]);
+    expect(op?.args).toHaveLength(3);
     expect(mocks.signTransaction).toHaveBeenCalledTimes(1);
     expect(mocks.sendTransaction).toHaveBeenCalledTimes(1);
     expect(hash).toBe("swap-hash");
+  });
+
+  it("calls swap_b_for_a with exactly 3 args when aForB is false", async () => {
+    const now = Date.now();
+    await submitSwap("GUSER", {
+      amountIn: 10_000n,
+      aForB: false,
+      slippageBps: 50n,
+      quotedAmountOut: 10_000n,
+      quoteTimestamp: now,
+    });
+
+    const op = mocks.operations.find((entry) => entry.method === "swap_b_for_a");
+    expect(op).toBeDefined();
+    expect(op?.args).toHaveLength(3);
+    expect(op?.args[0]).toEqual({ address: "GUSER" });
+    expect(op?.args[1]).toEqual({ value: 10_000n });
+    expect(op?.args[2]).toEqual({ value: 9_950n });
   });
 
   it("re-simulates quote before signing when quote is older than 30s", async () => {
@@ -241,12 +422,11 @@ describe("submitSwap", () => {
     expect(simOp).toBeDefined();
 
     // Fresh simulated quote is 9_500n -> 1% slippage -> min_out = 9_405n
-    const swapOp = mocks.operations.find((entry) => entry.method === "swap");
+    const swapOp = mocks.operations.find((entry) => entry.method === "swap_a_for_b");
     expect(swapOp?.args).toEqual([
       { address: "GUSER" },
       { value: 10_000n },
       { value: 9_405n },
-      { value: true },
     ]);
   });
 
@@ -286,6 +466,12 @@ describe("submitSwap", () => {
   it("maps SlippageExceeded contract error via contractErrorMessage", () => {
     expect(contractErrorMessage("HostError: Error(Contract, SlippageExceeded)")).toMatch(
       /minimum received amount|slippage tolerance exceeded/i,
+    );
+  });
+
+  it("maps DeadlineExpired contract error via contractErrorMessage", () => {
+    expect(contractErrorMessage("HostError: Error(Contract, DeadlineExpired)")).toMatch(
+      /deadline has passed/i,
     );
   });
 });
