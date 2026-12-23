@@ -5,4 +5,5 @@ export * from "./stat";
 export * from "./amount-input";
 export * from "./badge";
 export * from "./skeleton";
+export * from "./relative-time";
 export * from "./utils";
