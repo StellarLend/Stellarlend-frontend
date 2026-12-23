@@ -77,6 +77,20 @@ The Playwright config defines two projects:
    docker rm -f stellar-quickstart
    ```
 
+`scripts/integration-setup.ts` writes the following variables to `.env.integration` (and reuses existing values from the environment when re-run against the same Quickstart instance):
+
+| Variable | Description |
+| --- | --- |
+| `NEXT_PUBLIC_LENDING_CONTRACT_ID` | Deployed lending contract ID (`C...`). |
+| `NEXT_PUBLIC_SOROBAN_RPC_URL` | Local Soroban RPC endpoint (default `http://localhost:8000/rpc`). |
+| `NEXT_PUBLIC_HORIZON_URL` | Local Horizon / Friendbot endpoint (default `http://localhost:8000`). |
+| `NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE` | Standalone network passphrase for Quickstart. |
+| `TEST_ADMIN_PUBLIC_KEY` / `TEST_ADMIN_SECRET` | Admin keypair used to initialize the contract and toggle pause states. |
+| `TEST_USER_PUBLIC_KEY` / `TEST_USER_SECRET` | Seeded liquidity/read user keypair. |
+| `TEST_WRITE_USER_PUBLIC_KEY` / `TEST_WRITE_USER_SECRET` | Separate keypair used by `integration/lending-writes.test.ts` with an injected keypair signer. |
+| `TEST_DEPOSIT_AMOUNT` | Seeded deposit amount in raw base units (default `1000000000`, i.e. 100 XLM). |
+| `TEST_BORROW_AMOUNT` | Borrow amount exercised by `integration/lending-writes.test.ts` (default `100000000`, i.e. 10 XLM). |
+
 ## Adding or changing UI text
 
 Group messages by feature in `messages/en.json` and `messages/es.json`. Use an existing namespace such as `nav`, `market`, `amm`, or `multisig`, and add the same key path to both catalogs. For example, `nav.markets` is `"Markets"` in English and `"Mercados"` in Spanish. Translate visible text and accessibility labels through the catalog.
