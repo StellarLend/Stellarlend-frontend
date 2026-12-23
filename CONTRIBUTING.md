@@ -70,6 +70,46 @@ On Linux/CI environments that also need OS libraries, run `npx playwright instal
    docker rm -f stellar-quickstart
    ```
 
+## Adding or changing UI text
+
+Group messages by feature in `messages/en.json` and `messages/es.json`. Use an existing namespace such as `nav`, `market`, `amm`, or `multisig`, and add the same key path to both catalogs. For example, `nav.markets` is `"Markets"` in English and `"Mercados"` in Spanish. Translate visible text and accessibility labels through the catalog.
+
+In a Client Component, import `useTranslations` from `next-intl`:
+
+```tsx
+"use client";
+
+import { useTranslations } from "next-intl";
+
+export function MarketsHeading() {
+  const t = useTranslations("nav");
+  return <h1>{t("markets")}</h1>;
+}
+```
+
+In an async Server Component, await `getTranslations` from `next-intl/server`:
+
+```tsx
+import { getTranslations } from "next-intl/server";
+
+export async function MarketsHeading() {
+  const t = await getTranslations("nav");
+  return <h1>{t("markets")}</h1>;
+}
+```
+
+Keep dynamic values inside the translated message with [ICU placeholders](https://next-intl.dev/docs/usage/translations#interpolation-of-arguments) such as `{count}`. Pass the value by name, as in `t("registeredSigners", { count })` within the `multisig` namespace.
+
+Read the active locale with `useLocale()` from `next-intl` on the client or `await getLocale()` from `next-intl/server` on the server. Pass it explicitly to `formatNumber(value, locale, digits)` from [`lib/markets.ts`](./lib/markets.ts). For calendar dates, use `new Intl.DateTimeFormat(locale).format(date)`. For elapsed time, call `formatRelativeTime(timestampSeconds, locale)` from [`lib/events.ts`](./lib/events.ts), which uses `Intl.RelativeTimeFormat` with the same locale.
+
+[`lib/i18n-structure.test.ts`](./lib/i18n-structure.test.ts) compares the two catalogs' full key paths and scans `app` and `components` for hard-coded JSX text. Run the check from the repository root after installing dependencies:
+
+```bash
+npx vitest run --config vitest.config.ts lib/i18n-structure.test.ts
+```
+
+Keep `pendingTranslation` for existing legacy files. New or changed UI text must use translation keys, and new code must never extend this list.
+
 ## Lockfile Registry Check (`scripts/check-lockfile.mjs`)
 
 `npm run check-lockfile` (also run as part of `npm test` and CI) inspects every package entry in `package-lock.json` that defines a `resolved` URL and enforces two rules:
