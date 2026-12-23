@@ -403,7 +403,7 @@
     },
     "architecture": {
       "title": "Architecture",
-      "body": "Next.js 15 (App Router) front end, Freighter for signing, Horizon for balances, Soroban RPC for contract calls. Position state in this build is a local demo ledger; contract invocation is configured through environment variables."
+      "body": "Next.js 16 (App Router) front end, Freighter and wallet adapters for signing, Horizon for balances, and Soroban RPC for contract calls. With a wallet connected on testnet and NEXT_PUBLIC_LENDING_CONTRACT_ID set, the XLM market reads positions and submits deposit, borrow, withdraw, and repay transactions on-chain; without a wallet or contract configuration, the app falls back to a browser-local demo ledger."
     },
     "contracts": {
       "title": "Deployed contracts (testnet)",
