@@ -36,8 +36,14 @@ export function LocaleSwitcher() {
   const href = localizedHref(pathname, searchParams?.toString() ?? "", hash, nextLocale);
 
   return (
-    <Link href={href} className="btn-ghost whitespace-nowrap px-3 py-1 text-xs sm:text-sm">
-      {t("switchLocale")}
+    <Link
+      href={href}
+      hrefLang={nextLocale}
+      lang={nextLocale}
+      aria-label={t("switchLocaleLabel")}
+      className="btn-ghost whitespace-nowrap px-3 py-1 text-xs sm:text-sm"
+    >
+      <span aria-hidden="true">{t("switchLocale")}</span>
     </Link>
   );
 }

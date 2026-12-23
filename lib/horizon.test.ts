@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as StellarSdk from "@stellar/stellar-sdk";
 import {
@@ -12,6 +13,7 @@ import {
   buildChangeTrustTransaction,
   addTrustline,
 } from "./horizon";
+import type { Signer } from "@/lib/wallets/types";
 
 describe("lib/horizon", () => {
   describe("getAssetKey", () => {
@@ -356,6 +358,8 @@ describe("lib/horizon", () => {
       vi.unstubAllGlobals();
     });
 
+    const mockSigner: Signer = vi.fn(async () => "signed-xdr");
+
     it("pre-checks and rejects if available XLM is insufficient for new subentry reserve", async () => {
       vi.mocked(fetch).mockResolvedValueOnce({
         status: 200,
@@ -380,6 +384,7 @@ describe("lib/horizon", () => {
             code: "USDC",
             issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
           },
+          signTransaction: mockSigner,
         })
       ).rejects.toThrow(/Insufficient XLM/);
     });

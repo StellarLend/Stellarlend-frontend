@@ -1,62 +1,80 @@
-import { render, screen, act } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
+import { render, screen, act, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
+import enMessages from "../messages/en.json";
+import esMessages from "../messages/es.json";
 import { WalletPickerModal } from "./wallet-picker";
+
+type Locale = "en" | "es";
+const LOCALE_MESSAGES: Record<Locale, typeof enMessages.wallet> = {
+  en: enMessages.wallet,
+  es: esMessages.wallet,
+};
+let currentLocale: Locale = "en";
+
+function lookupTranslation(obj: Record<string, unknown>, key: string): string {
+  const parts = key.split(".");
+  let current: unknown = obj;
+  for (const part of parts) {
+    if (current && typeof current === "object" && part in current) {
+      current = (current as Record<string, unknown>)[part];
+    } else {
+      return key;
+    }
+  }
+  return typeof current === "string" ? current : key;
+}
 
 // Mock next-intl
 vi.mock("next-intl", () => ({
-  useTranslations: () => (key: string) => {
-    const messages: Record<string, string> = {
-      connectWallet: "Connect a Wallet",
-      loadingWallets: "Loading available wallets...",
-      recent: "Recent",
-      available: "Available",
-      notInstalled: "Not installed",
-      install: "Install",
-      connecting: "Connecting...",
-      close: "Close",
-    };
-    return messages[key] || key;
-  },
+  useTranslations: () => (key: string) =>
+    lookupTranslation(LOCALE_MESSAGES[currentLocale] as unknown as Record<string, unknown>, key),
 }));
 
-// Mock SUPPORTED_WALLETS
-vi.mock("@/lib/wallets", () => ({
-  SUPPORTED_WALLETS: [
-    {
-      id: "freighter",
-      name: "Freighter",
-      icon: "freighter.svg",
-      installUrl: "https://freighter.app",
-      loadAdapter: async () => ({
+// Mock SUPPORTED_WALLETS while keeping real normalizeWalletError
+vi.mock("@/lib/wallets", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/wallets")>("@/lib/wallets");
+  return {
+    ...actual,
+    SUPPORTED_WALLETS: [
+      {
         id: "freighter",
         name: "Freighter",
         icon: "freighter.svg",
-        isAvailable: async () => true,
-        connect: async () => "GBF...",
-        signTransaction: async () => "",
-        disconnect: async () => {},
-      }),
-    },
-    {
-      id: "xbull",
-      name: "xBull",
-      icon: "xbull.svg",
-      installUrl: "https://xbull.app",
-      loadAdapter: async () => ({
+        installUrl: "https://freighter.app",
+        loadAdapter: async () => ({
+          id: "freighter",
+          name: "Freighter",
+          icon: "freighter.svg",
+          isAvailable: async () => true,
+          connect: async () => "GBF...",
+          signTransaction: async () => "",
+          disconnect: async () => {},
+        }),
+      },
+      {
         id: "xbull",
         name: "xBull",
         icon: "xbull.svg",
-        isAvailable: async () => false,
-        connect: async () => "GBX...",
-        signTransaction: async () => "",
-        disconnect: async () => {},
-      }),
-    },
-  ],
-}));
+        installUrl: "https://xbull.app",
+        loadAdapter: async () => ({
+          id: "xbull",
+          name: "xBull",
+          icon: "xbull.svg",
+          isAvailable: async () => false,
+          connect: async () => "GBX...",
+          signTransaction: async () => "",
+          disconnect: async () => {},
+        }),
+      },
+    ],
+  };
+});
 
 describe("WalletPickerModal", () => {
+  beforeEach(() => {
+    currentLocale = "en";
+  });
   it("renders modal when open with available and unavailable wallets", async () => {
     render(
       <WalletPickerModal
@@ -121,5 +139,49 @@ describe("WalletPickerModal", () => {
 
     expect(onSelect).toHaveBeenCalledWith("freighter");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  describe.each<Locale>(["en", "es"])("localized error alerts (%s)", (locale) => {
+    const cases = [
+      {
+        code: "user_rejected" as const,
+        error: new Error("User rejected connection request."),
+      },
+      {
+        code: "not_installed" as const,
+        error: new Error("Freighter extension is not installed."),
+      },
+      {
+        code: "unknown" as const,
+        error: new Error("Something unexpected happened"),
+      },
+    ];
+
+    it.each(cases)(
+      "renders wallet.errors.$code inside the dialog alert",
+      async ({ code, error }) => {
+        currentLocale = locale;
+        const onSelect = vi.fn().mockRejectedValue(error);
+        const onClose = vi.fn();
+
+        render(
+          <WalletPickerModal
+            isOpen={true}
+            onClose={onClose}
+            onSelectWallet={onSelect}
+          />
+        );
+
+        const freighterBtn = await screen.findByRole("button", { name: /Freighter/i });
+        await act(async () => {
+          freighterBtn.click();
+        });
+
+        const dialog = screen.getByRole("dialog");
+        const alert = within(dialog).getByRole("alert");
+        expect(alert.textContent).toBe(LOCALE_MESSAGES[locale].errors[code]);
+        expect(onClose).not.toHaveBeenCalled();
+      }
+    );
   });
 });

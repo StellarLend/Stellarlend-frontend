@@ -12,6 +12,7 @@ import { WalletCtx } from "./wallet-context";
 import { useWalletConnection } from "./use-wallet-connection";
 import { useWalletBalances } from "./use-wallet-balances";
 import { useFriendbot } from "./use-friendbot";
+import type { Signer } from "@/lib/wallets/types";
 
 function WalletPickerSkeleton() {
   const t = useTranslations("wallet");
@@ -125,6 +126,22 @@ function WalletProviderInner({ children, initialAdapter }: WalletProviderProps) 
     [adapter, address, assertCanSign]
   );
 
+  const signer: Signer = useCallback(
+    async (xdr: string, options) => {
+      if (!adapter) {
+        throw new Error("No wallet connected to sign transaction.");
+      }
+      assertCanSign();
+      return withSigningTimeout(
+        adapter.signTransaction(xdr, {
+          networkPassphrase: options?.networkPassphrase ?? config.networkPassphrase,
+          accountToSign: options?.accountToSign ?? address ?? undefined,
+        })
+      );
+    },
+    [adapter, address, assertCanSign]
+  );
+
   const addTrustline = useCallback(
     async (asset: { code: string; issuer: string }) => {
       if (!address) throw new Error("No wallet connected");
@@ -133,11 +150,12 @@ function WalletProviderInner({ children, initialAdapter }: WalletProviderProps) 
         asset,
         horizonUrl: config.horizon,
         networkPassphrase: config.networkPassphrase,
+        signTransaction: signer,
       });
       await invalidateBalance();
       return res;
     },
-    [address, invalidateBalance]
+    [address, invalidateBalance, signer]
   );
 
   const value = useMemo(

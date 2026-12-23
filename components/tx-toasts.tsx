@@ -26,7 +26,8 @@ import React, {
 } from "react";
 import { useTranslations } from "next-intl";
 import { txExplorer } from "@/lib/config";
-import type { LendingAction, LendingTx, LendingTxStatus } from "@/lib/lending-client";
+import type { LendingTx, LendingTxStatus } from "@/lib/lending-client";
+import type { PendingTxKind } from "@/lib/pending-tx";
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -39,7 +40,7 @@ const MAX_VISIBLE = 4;
 export type TxToastEntry = {
   /** Stable key for React reconciliation and dismiss targeting. */
   id: string;
-  action: LendingAction;
+  action: PendingTxKind;
   symbol: string;
   tx: LendingTx;
 };
@@ -55,11 +56,15 @@ type Action =
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case "UPSERT": {
-      const idx = state.toasts.findIndex((t) => t.id === action.entry.id);
+      const idx = state.toasts.findIndex(
+        (t) =>
+          t.id === action.entry.id ||
+          (action.entry.tx.hash !== null && t.tx.hash === action.entry.tx.hash),
+      );
       let next: TxToastEntry[];
       if (idx >= 0) {
-        // Update in-place to keep order stable.
-        next = state.toasts.map((t, i) => (i === idx ? action.entry : t));
+        // Update in-place to keep order stable and dedup by id/hash.
+        next = state.toasts.map((t, i) => (i === idx ? { ...action.entry, id: t.id } : t));
       } else {
         next = [action.entry, ...state.toasts];
       }
@@ -98,7 +103,7 @@ type Ctx = {
    */
   addToast: (params: {
     id?: string;
-    action: LendingAction;
+    action: PendingTxKind;
     symbol: string;
     tx: LendingTx;
   }) => string;
@@ -121,11 +126,11 @@ export function TxToastsProvider({ children }: { children: React.ReactNode }) {
       tx,
     }: {
       id?: string;
-      action: LendingAction;
+      action: PendingTxKind;
       symbol: string;
       tx: LendingTx;
     }): string => {
-      const resolvedId = id ?? `tx-${++counterRef.current}-${Date.now()}`;
+      const resolvedId = id ?? (tx.hash ? `tx-hash-${tx.hash}` : `tx-${++counterRef.current}-${Date.now()}`);
       dispatch({ type: "UPSERT", entry: { id: resolvedId, action, symbol, tx } });
       return resolvedId;
     },
@@ -183,15 +188,18 @@ function TxToast({
   const isCancelled = status === "cancelled";
 
   // Localized message per status.
+  const actionLabel = t.has?.(`kinds.${action}`)
+    ? t(`kinds.${action}`)
+    : t(`action.${action}`);
   let message: string;
   if (isPending) {
-    message = t("pending", { action: t(`action.${action}`), symbol });
+    message = t("pending", { action: actionLabel, symbol });
   } else if (isConfirmed) {
-    message = t("confirmed", { action: t(`action.${action}`), symbol });
+    message = t("confirmed", { action: actionLabel, symbol });
   } else if (isCancelled) {
-    message = t("cancelled", { action: t(`action.${action}`), symbol });
+    message = t("cancelled", { action: actionLabel, symbol });
   } else if (isTimeout) {
-    message = t("timeout", { action: t(`action.${action}`), symbol });
+    message = t("timeout", { action: actionLabel, symbol });
   } else {
     // failed
     const errorMsg = tx.error?.message ?? t("unknownError");

@@ -75,9 +75,11 @@ export const rabetAdapter: WalletAdapter = {
     if (!rabet) {
       throw new Error("Rabet extension is not installed.");
     }
-    const network = options?.networkPassphrase?.toLowerCase().includes("testnet")
-      ? "testnet"
-      : "mainnet";
+    const passphrase = options?.networkPassphrase?.toLowerCase() ?? "";
+    const network =
+      passphrase.includes("testnet") || passphrase.includes("test sdf")
+        ? "testnet"
+        : "mainnet";
     const res = await rabet.sign(xdr, network);
     if (!res?.xdr) {
       throw new Error("Transaction signing was rejected or failed.");
