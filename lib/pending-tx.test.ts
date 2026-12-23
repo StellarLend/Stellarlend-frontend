@@ -8,10 +8,15 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  POLL_LOCK_STALE_MS,
   PRUNE_AGE_MS,
+  acquirePollingLock,
   hasDuplicatePending,
   loadPendingTxs,
+  mergePendingTxs,
   pendingTxStorageKey,
+  refreshPollingLock,
+  releasePollingLock,
   removePendingTx,
   savePendingTxs,
   updatePendingTxStatus,
@@ -265,5 +270,96 @@ describe("hasDuplicatePending", () => {
 
   it("returns false when nothing is stored", () => {
     expect(hasDuplicatePending(NET, ADDR, "deposit", "XLM")).toBe(false);
+  });
+});
+
+// ─── mergePendingTxs ─────────────────────────────────────────────────────────
+
+describe("mergePendingTxs", () => {
+  it("unions distinct hashes", () => {
+    const merged = mergePendingTxs(
+      [makeEntry({ hash: "h1" })],
+      [makeEntry({ hash: "h2" })],
+    );
+    expect(merged.map((e) => e.hash).sort()).toEqual(["h1", "h2"]);
+  });
+
+  it("lets confirmed/failed beat pending regardless of order", () => {
+    const pending = makeEntry({ hash: "h1", status: "pending" });
+    const confirmed = makeEntry({ hash: "h1", status: "confirmed" });
+    expect(mergePendingTxs([pending], [confirmed])[0].status).toBe("confirmed");
+    expect(mergePendingTxs([confirmed], [pending])[0].status).toBe("confirmed");
+
+    const failed = makeEntry({ hash: "h1", status: "failed" });
+    expect(mergePendingTxs([failed], [pending])[0].status).toBe("failed");
+  });
+
+  it("lets the newest update win among terminal statuses", () => {
+    const oldEntry = makeEntry({ hash: "h1", status: "failed", updatedAt: 100 });
+    const newEntry = makeEntry({ hash: "h1", status: "confirmed", updatedAt: 200 });
+    expect(mergePendingTxs([oldEntry], [newEntry])[0].status).toBe("confirmed");
+    expect(mergePendingTxs([newEntry], [oldEntry])[0].status).toBe("confirmed");
+  });
+});
+
+// ─── merge-on-write ──────────────────────────────────────────────────────────
+
+describe("merge-on-write", () => {
+  it("does not clobber entries written by another tab", () => {
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h1", status: "pending" })]);
+    // Another tab saves a different hash with a stale snapshot.
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h2", status: "pending" })]);
+    expect(loadPendingTxs(NET, ADDR).map((e) => e.hash).sort()).toEqual(["h1", "h2"]);
+  });
+
+  it("preserves a more advanced status from storage", () => {
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h1", status: "confirmed" })]);
+    // A stale tab tries to write the entry back as pending.
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h1", status: "pending" })]);
+    expect(loadPendingTxs(NET, ADDR)[0].status).toBe("confirmed");
+  });
+
+  it("removePendingTx still deletes the entry", () => {
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h1" }), makeEntry({ hash: "h2" })]);
+    removePendingTx(NET, ADDR, "h1");
+    expect(loadPendingTxs(NET, ADDR).map((e) => e.hash)).toEqual(["h2"]);
+  });
+});
+
+// ─── polling lock ────────────────────────────────────────────────────────────
+
+describe("polling lock", () => {
+  it("allows only one tab to hold the lock", () => {
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h1" })]);
+    expect(acquirePollingLock(NET, ADDR, "h1", "tab-a", 1000)).toBe(true);
+    expect(acquirePollingLock(NET, ADDR, "h1", "tab-b", 1001)).toBe(false);
+    expect(loadPendingTxs(NET, ADDR)[0].pollingTab).toBe("tab-a");
+  });
+
+  it("lets the owner re-acquire and refresh its lock", () => {
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h1" })]);
+    expect(acquirePollingLock(NET, ADDR, "h1", "tab-a", 1000)).toBe(true);
+    expect(refreshPollingLock(NET, ADDR, "h1", "tab-a", 2000)).toBe(true);
+    expect(loadPendingTxs(NET, ADDR)[0].pollingHeartbeatAt).toBe(2000);
+    expect(refreshPollingLock(NET, ADDR, "h1", "tab-b", 3000)).toBe(false);
+  });
+
+  it("takes over a stale lock older than 10s", () => {
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h1" })]);
+    expect(acquirePollingLock(NET, ADDR, "h1", "tab-a", 1000)).toBe(true);
+    // Fresh lock: other tab cannot steal it.
+    expect(acquirePollingLock(NET, ADDR, "h1", "tab-b", 1000 + POLL_LOCK_STALE_MS - 1)).toBe(false);
+    // Stale lock: other tab takes over.
+    expect(acquirePollingLock(NET, ADDR, "h1", "tab-b", 1000 + POLL_LOCK_STALE_MS)).toBe(true);
+    expect(loadPendingTxs(NET, ADDR)[0].pollingTab).toBe("tab-b");
+  });
+
+  it("releasePollingLock clears the lock only for the owner", () => {
+    savePendingTxs(NET, ADDR, [makeEntry({ hash: "h1" })]);
+    acquirePollingLock(NET, ADDR, "h1", "tab-a", 1000);
+    releasePollingLock(NET, ADDR, "h1", "tab-b", 2000);
+    expect(loadPendingTxs(NET, ADDR)[0].pollingTab).toBe("tab-a");
+    releasePollingLock(NET, ADDR, "h1", "tab-a", 3000);
+    expect(loadPendingTxs(NET, ADDR)[0].pollingTab).toBeUndefined();
   });
 });
