@@ -14,6 +14,14 @@ export interface ProtocolMetrics {
   ledger: number;
 }
 
+/** Wire-safe form for passing metrics from a server component to a client component. */
+export interface SerializedProtocolMetrics {
+  totalSupply: string;
+  totalBorrow: string;
+  utilizationBps: string;
+  ledger: number;
+}
+
 export interface GetProtocolMetricsOptions {
   contractId?: string;
   rpcUrl?: string;

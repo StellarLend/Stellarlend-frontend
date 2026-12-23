@@ -3,13 +3,16 @@ export interface SignTransactionOptions {
   accountToSign?: string;
 }
 
+/** Type alias for the wallet signer function signature. */
+export type Signer = (xdr: string, options?: SignTransactionOptions) => Promise<string>;
+
 export interface WalletAdapter {
   id: string;
   name: string;
   icon: string;
   isAvailable(): Promise<boolean>;
   connect(): Promise<string>;
-  signTransaction(xdr: string, options?: SignTransactionOptions): Promise<string>;
+  signTransaction: Signer;
   disconnect(): Promise<void>;
 }
 

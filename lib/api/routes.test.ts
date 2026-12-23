@@ -1,6 +1,8 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rpc } from "@stellar/stellar-sdk";
+import packageJson from "@/package.json";
 import { resetApiCaches } from "./cache";
 import { ContractNotConfiguredError, UpstreamRpcError } from "./errors";
 import { resetApiRateLimiter } from "./rate-limit";
@@ -11,6 +13,7 @@ import type {
 } from "./lending";
 import {
   ApiErrorBodySchema,
+  HealthResponseSchema,
   PositionResponseSchema,
   ProtocolResponseSchema,
 } from "./schema";
@@ -30,6 +33,7 @@ vi.mock("@/lib/api/lending", () => ({
 import { GET as getProtocol } from "@/app/api/v1/protocol/route";
 import { GET as getPosition } from "@/app/api/v1/positions/[address]/route";
 import { GET as getMarkets } from "@/app/api/v1/markets/route";
+import { GET as getHealth } from "@/app/api/v1/health/route";
 
 const VALID_ADDRESS =
   "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
@@ -54,6 +58,13 @@ function marketsRequest(ip = "203.0.113.20"): Request {
   return new Request("http://localhost/api/v1/markets", {
     headers: { "x-forwarded-for": ip },
   });
+}
+
+function healthRequest(
+  query = "",
+  headers: Record<string, string> = { "x-forwarded-for": "203.0.113.30" },
+): Request {
+  return new Request(`http://localhost/api/v1/health${query}`, { headers });
 }
 
 function positionContext(address: string) {
@@ -120,6 +131,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("GET /api/v1/protocol", () => {
@@ -203,6 +215,7 @@ describe("GET /api/v1/protocol", () => {
       error: {
         code: "UPSTREAM_RPC_ERROR",
         message: "Failed to read from Soroban RPC",
+        requestId: expect.any(String),
       },
     });
   });
@@ -230,6 +243,7 @@ describe("GET /api/v1/protocol", () => {
 
   it("returns 429 with Retry-After after the rate limit is exhausted", async () => {
     const ip = "203.0.113.16";
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
     for (let index = 0; index < 120; index += 1) {
       const response = await getProtocol(protocolRequest(ip));
       expect(response.status).toBe(200);
@@ -242,7 +256,11 @@ describe("GET /api/v1/protocol", () => {
     expect(blocked.headers.get("Retry-After")).toBe("1");
     const body = ApiErrorBodySchema.parse(await blocked.json());
     expect(body).toEqual({
-      error: { code: "RATE_LIMITED", message: "Too many requests" },
+      error: {
+        code: "RATE_LIMITED",
+        message: "Too many requests",
+        requestId: expect.any(String),
+      },
     });
   });
 });
@@ -279,6 +297,7 @@ describe("GET /api/v1/positions/[address]", () => {
       error: {
         code: "INVALID_ADDRESS",
         message: "Invalid Stellar address",
+        requestId: expect.any(String),
       },
     });
     expect(mocks.fetchPosition).not.toHaveBeenCalled();
@@ -300,6 +319,7 @@ describe("GET /api/v1/positions/[address]", () => {
       error: {
         code: "CONTRACT_NOT_CONFIGURED",
         message: "Lending contract is not configured",
+        requestId: expect.any(String),
       },
     });
   });
@@ -365,6 +385,7 @@ describe("GET /api/v1/markets", () => {
 
   it("markets route 429s after bucket exhausted", async () => {
     const ip = "203.0.113.23";
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
     for (let index = 0; index < 120; index += 1) {
       const response = await getMarkets(marketsRequest(ip));
       expect(response.status).toBe(200);
@@ -376,7 +397,11 @@ describe("GET /api/v1/markets", () => {
     expect(blocked.headers.get("Cache-Control")).toBe("no-store");
     expect(blocked.headers.get("Retry-After")).toBe("1");
     await expect(blocked.json()).resolves.toEqual({
-      error: { code: "RATE_LIMITED", message: "Too many requests" },
+      error: {
+        code: "RATE_LIMITED",
+        message: "Too many requests",
+        requestId: expect.any(String),
+      },
     });
   });
 
@@ -393,6 +418,7 @@ describe("GET /api/v1/markets", () => {
       error: {
         code: "UPSTREAM_RPC_ERROR",
         message: "Failed to read from Soroban RPC",
+        requestId: expect.any(String),
       },
     });
   });
@@ -408,6 +434,7 @@ describe("GET /api/v1/markets", () => {
       error: {
         code: "CONTRACT_NOT_CONFIGURED",
         message: "Lending contract is not configured",
+        requestId: expect.any(String),
       },
     });
   });
@@ -415,6 +442,7 @@ describe("GET /api/v1/markets", () => {
   it("304 still counts against rate limit", async () => {
     mocks.fetchProtocolMetrics.mockResolvedValue(protocolMetrics());
     const ip = "203.0.113.99";
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
 
     const initial = await getProtocol(protocolRequest(ip));
     expect(initial.status).toBe(200);
@@ -428,14 +456,203 @@ describe("GET /api/v1/markets", () => {
       },
     });
 
-    // Exhaust remaining tokens in bucket
-    for (let i = 0; i < 60; i++) {
+    let checkedHeaders = false;
+    for (let i = 0; i < 125; i++) {
       const res = await getProtocol(conditionalReq);
       if (res.status === 429) break;
       expect(res.status).toBe(304);
+      if (!checkedHeaders) {
+        expect(res.headers.get("X-RateLimit-Limit")).toBe("120");
+        expect(res.headers.get("X-RateLimit-Remaining")).toBe("118");
+        expect(res.headers.get("X-RateLimit-Reset")).toBeTruthy();
+        checkedHeaders = true;
+      }
     }
+    expect(checkedHeaders).toBe(true);
 
     const blocked = await getProtocol(conditionalReq);
     expect(blocked.status).toBe(429);
+  });
+});
+
+describe("X-RateLimit headers", () => {
+  it("reports the limit and decrements remaining across requests", async () => {
+    const ip = "203.0.113.40";
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+
+    await getProtocol(protocolRequest(ip));
+    await getProtocol(protocolRequest(ip));
+    const third = await getProtocol(protocolRequest(ip));
+
+    expect(third.headers.get("X-RateLimit-Limit")).toBe("120");
+    expect(third.headers.get("X-RateLimit-Remaining")).toBe("117");
+    expect(third.headers.get("X-RateLimit-Reset")).toBe("2");
+  });
+
+  it("includes headers on a 304 conditional response", async () => {
+    const ip = "203.0.113.41";
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    const initial = await getProtocol(protocolRequest(ip));
+    const etag = initial.headers.get("ETag");
+    expect(etag).toBeTruthy();
+    expect(initial.headers.get("X-RateLimit-Limit")).toBe("120");
+    expect(initial.headers.get("X-RateLimit-Remaining")).toBe("119");
+
+    const conditional = new Request("http://localhost/api/v1/protocol", {
+      headers: { "x-forwarded-for": ip, "if-none-match": etag! },
+    });
+    const notModified = await getProtocol(conditional);
+
+    expect(notModified.status).toBe(304);
+    expect(notModified.headers.get("X-RateLimit-Limit")).toBe("120");
+    expect(notModified.headers.get("X-RateLimit-Remaining")).toBe("118");
+    expect(notModified.headers.get("X-RateLimit-Reset")).toBeTruthy();
+  });
+
+  it("includes headers on 4xx and 5xx responses", async () => {
+    const invalid = await getPosition(
+      positionRequest("not-an-address", "203.0.113.42"),
+      positionContext("not-an-address"),
+    );
+    expect(invalid.status).toBe(400);
+    expect(invalid.headers.get("X-RateLimit-Limit")).toBe("120");
+    expect(invalid.headers.get("X-RateLimit-Remaining")).toBe("119");
+
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.fetchMarkets.mockRejectedValueOnce(
+      new UpstreamRpcError("simulation failed"),
+    );
+    const failed = await getMarkets(marketsRequest("203.0.113.43"));
+    expect(failed.status).toBe(502);
+    expect(failed.headers.get("X-RateLimit-Limit")).toBe("120");
+    expect(failed.headers.get("X-RateLimit-Remaining")).toBe("119");
+    consoleSpy.mockRestore();
+  });
+
+  it("reports the lower limit for the unknown-IP bucket", async () => {
+    const response = await getMarkets(
+      new Request("http://localhost/api/v1/markets"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-RateLimit-Limit")).toBe("30");
+    expect(response.headers.get("X-RateLimit-Remaining")).toBe("29");
+  });
+});
+
+describe("GET /api/v1/health", () => {
+  it("returns shallow liveness without calling RPC", async () => {
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
+    const rpcSpy = vi.spyOn(rpc.Server.prototype, "getLatestLedger");
+
+    const response = await getHealth(healthRequest());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("x-request-id")).toBeTruthy();
+    expect(rpcSpy).not.toHaveBeenCalled();
+    const body = HealthResponseSchema.parse(await response.json());
+    expect(body).toEqual({
+      status: "ok",
+      version: packageJson.version,
+      checks: {
+        config: { ok: true },
+        rpc: { ok: true },
+      },
+    });
+  });
+
+  it("uses VERCEL_GIT_COMMIT_SHA as version when present", async () => {
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "abc1234");
+
+    const response = await getHealth(healthRequest());
+    const body = HealthResponseSchema.parse(await response.json());
+
+    expect(body.version).toBe("abc1234");
+  });
+
+  it("returns 200 with the latest ledger in deep mode", async () => {
+    const rpcSpy = vi
+      .spyOn(rpc.Server.prototype, "getLatestLedger")
+      .mockResolvedValue({
+        id: "ledger-id",
+        protocolVersion: "20",
+        sequence: 123,
+      } as unknown as rpc.Api.GetLatestLedgerResponse);
+
+    const response = await getHealth(healthRequest("?deep=1"));
+
+    expect(rpcSpy).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("X-RateLimit-Limit")).toBe("120");
+    expect(response.headers.get("X-RateLimit-Remaining")).toBe("119");
+    const body = HealthResponseSchema.parse(await response.json());
+    expect(body.status).toBe("ok");
+    expect(body.checks.rpc).toEqual({ ok: true, latestLedger: 123 });
+  });
+
+  it("returns 503 with the error class and no stack when deep RPC fails", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(rpc.Server.prototype, "getLatestLedger").mockRejectedValueOnce(
+      new Error("rpc down"),
+    );
+
+    const response = await getHealth(healthRequest("?deep=1"));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("x-request-id")).toBeTruthy();
+    const body = HealthResponseSchema.parse(await response.json());
+    expect(body.status).toBe("degraded");
+    expect(body.checks.rpc).toEqual({ ok: false, error: "Error" });
+    expect(JSON.stringify(body)).not.toContain("stack");
+    expect(JSON.stringify(body)).not.toContain("rpc down");
+    consoleSpy.mockRestore();
+  });
+
+  it("returns 503 when the deep RPC probe times out", async () => {
+    vi.useFakeTimers();
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      vi.spyOn(rpc.Server.prototype, "getLatestLedger").mockReturnValueOnce(
+        new Promise(() => {}),
+      );
+
+      const pending = getHealth(healthRequest("?deep=1"));
+      await vi.advanceTimersByTimeAsync(2000);
+      const response = await pending;
+
+      expect(response.status).toBe(503);
+      const body = HealthResponseSchema.parse(await response.json());
+      expect(body.checks.rpc).toEqual({ ok: false, error: "TimeoutError" });
+    } finally {
+      consoleSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("rate-limits deep mode but not shallow mode", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    vi.spyOn(rpc.Server.prototype, "getLatestLedger").mockResolvedValue({
+      id: "ledger-id",
+      protocolVersion: "20",
+      sequence: 123,
+    } as unknown as rpc.Api.GetLatestLedgerResponse);
+
+    for (let index = 0; index < 30; index += 1) {
+      const response = await getHealth(healthRequest("?deep=1", {}));
+      expect(response.status).toBe(200);
+    }
+
+    const blocked = await getHealth(healthRequest("?deep=1", {}));
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("X-RateLimit-Limit")).toBe("30");
+    expect(blocked.headers.get("X-RateLimit-Remaining")).toBe("0");
+    expect(blocked.headers.get("Retry-After")).toBeTruthy();
+
+    const shallow = await getHealth(healthRequest("", {}));
+    expect(shallow.status).toBe(200);
+    expect(shallow.headers.get("Cache-Control")).toBe("no-store");
   });
 });

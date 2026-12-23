@@ -15,6 +15,8 @@ export function Header() {
   const historyHref = locale === "es" ? "/es/history" : "/history";
   const flashLoansHref = locale === "es" ? "/es/flash-loans" : "/flash-loans";
   const ammHref = locale === "es" ? "/es/amm" : "/amm";
+  const vestingHref = locale === "es" ? "/es/vesting" : "/vesting";
+  const bridgeHref = locale === "es" ? "/es/bridge" : "/bridge";
   const governanceHref = locale === "es" ? "/es/governance" : "/governance";
   const liquidateHref = locale === "es" ? "/es/liquidate" : "/liquidate";
   const docsHref = locale === "es" ? "/es/docs" : "/docs";
@@ -44,6 +46,8 @@ export function Header() {
           <Link href={flashLoansHref} className="hover:text-white">{t("flashLoans")}</Link>
           <Link href={liquidateHref} className="hover:text-white">{t("liquidate")}</Link>
           <Link href={ammHref} className="hover:text-white">{t("amm")}</Link>
+          <Link href={vestingHref} className="hover:text-white">{t("vesting")}</Link>
+          <Link href={bridgeHref} className="hover:text-white">{t("bridge")}</Link>
           <Link href={governanceHref} className="hover:text-white">{t("governance")}</Link>
           <Link href={docsHref} className="hover:text-white">{t("docs")}</Link>
           <a href="https://github.com/StellarLend/Stellarlend-frontend" className="hidden hover:text-white sm:inline">

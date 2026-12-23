@@ -3,6 +3,7 @@ import {
   checkApiRateLimit,
   getClientIp,
   getTrustedProxyHops,
+  rateLimitHeaders,
   resetApiRateLimiter,
   TokenBucketRateLimiter,
 } from "./rate-limit";
@@ -47,6 +48,55 @@ describe("TokenBucketRateLimiter", () => {
 
     limiter.reset();
     expect(limiter.check("203.0.113.5", 0).allowed).toBe(true);
+  });
+
+  it("reports limit, floored remaining, and reset seconds", () => {
+    const limiter = new TokenBucketRateLimiter(120, 2);
+
+    const first = limiter.check("203.0.113.6", 0);
+    expect(first).toEqual({
+      allowed: true,
+      retryAfterSec: 0,
+      limit: 120,
+      remaining: 119,
+      resetSec: 1,
+    });
+
+    limiter.check("203.0.113.6", 0);
+    const third = limiter.check("203.0.113.6", 0);
+    expect(third.remaining).toBe(117);
+    expect(third.resetSec).toBe(2);
+
+    const partial = new TokenBucketRateLimiter(2, 0.6);
+    partial.check("203.0.113.7", 0);
+    const fractional = partial.check("203.0.113.7", 0);
+    expect(fractional.remaining).toBe(0);
+    expect(fractional.resetSec).toBe(4);
+
+    for (let index = 0; index < 118; index += 1) {
+      limiter.check("203.0.113.6", 0);
+    }
+    const blocked = limiter.check("203.0.113.6", 0);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.remaining).toBe(0);
+    expect(blocked.retryAfterSec).toBe(1);
+    expect(blocked.resetSec).toBe(60);
+  });
+
+  it("formats standard rate-limit headers", () => {
+    expect(
+      rateLimitHeaders({
+        allowed: true,
+        retryAfterSec: 0,
+        limit: 120,
+        remaining: 117,
+        resetSec: 2,
+      }),
+    ).toEqual({
+      "X-RateLimit-Limit": "120",
+      "X-RateLimit-Remaining": "117",
+      "X-RateLimit-Reset": "2",
+    });
   });
 });
 
@@ -150,15 +200,23 @@ describe("checkApiRateLimit", () => {
   });
 
   it("buckets unknown clients separately with a lower limit without affecting known clients", () => {
-    for (let i = 0; i < 30; i += 1) {
+    const firstUnknown = checkApiRateLimit(requestWith({}), 0);
+    expect(firstUnknown.allowed).toBe(true);
+    expect(firstUnknown.limit).toBe(30);
+    expect(firstUnknown.remaining).toBe(29);
+
+    for (let i = 0; i < 29; i += 1) {
       expect(checkApiRateLimit(requestWith({}), 0).allowed).toBe(true);
     }
 
     const blockedUnknown = checkApiRateLimit(requestWith({}), 0);
     expect(blockedUnknown.allowed).toBe(false);
+    expect(blockedUnknown.remaining).toBe(0);
     expect(blockedUnknown.retryAfterSec).toBeGreaterThanOrEqual(1);
 
     const knownRequest = requestWith({ "x-forwarded-for": "203.0.113.50" });
-    expect(checkApiRateLimit(knownRequest, 0).allowed).toBe(true);
+    const known = checkApiRateLimit(knownRequest, 0);
+    expect(known.allowed).toBe(true);
+    expect(known.limit).toBe(120);
   });
 });
