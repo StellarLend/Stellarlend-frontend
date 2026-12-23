@@ -25,10 +25,10 @@ describe('previewLiquidation', () => {
 
     // Max repayable = 1000 * 5000 / 10000 = 500
     // Actual repay = min(400, 500) = 400
-    // Seized = (400 * 2000 * 10500) / (1000 * 10000) = 8,400,000 / 10,000,000 = 0.84 -> floor = 0
+    // Seized = (400 * 2000 * 10500) / (1000 * 10000) = 8,400,000,000 / 10,000,000 = 840
 
     expect(result.actualRepay).toBe(400n);
-    expect(result.seizedEstimate).toBe(0n);
+    expect(result.seizedEstimate).toBe(840n);
   });
 
   it('should cap actualRepay at close factor when amount exceeds max', () => {
@@ -165,9 +165,9 @@ describe('previewLiquidation', () => {
       amount: 500n,
     });
 
-    // Seized = (500 * 1000 * 10500) / (1000 * 10000) = 5,250,000 / 10,000,000 = 0 (floor)
+    // Seized = (500 * 1000 * 10500) / (1000 * 10000) = 5,250,000,000 / 10,000,000 = 525
     expect(result.actualRepay).toBe(500n);
-    expect(result.seizedEstimate).toBe(0n);
+    expect(result.seizedEstimate).toBe(525n);
   });
 
   it('should handle zero incentive', () => {
@@ -179,9 +179,9 @@ describe('previewLiquidation', () => {
       amount: 500n,
     });
 
-    // Seized = (500 * 2000 * 10000) / (1000 * 10000) = 10,000,000 / 10,000,000 = 1
+    // Seized = (500 * 2000 * 10000) / (1000 * 10000) = 10,000,000,000 / 10,000,000 = 1000
     expect(result.actualRepay).toBe(500n);
-    expect(result.seizedEstimate).toBe(1n);
+    expect(result.seizedEstimate).toBe(1000n);
   });
 });
 

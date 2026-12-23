@@ -67,7 +67,7 @@ export function formatHealthFactor(health: HealthFactor): string {
   if (health.status === "no-debt") return "No debt";
   if (health.status === "very-safe") return "Very safe";
   if (health.value === null || !Number.isFinite(health.value)) return "Unavailable";
-  const truncated = Math.trunc(health.value * 100) / 100;
+  const truncated = Math.trunc(health.value * 100 + 1e-9) / 100;
   return truncated.toFixed(2);
 }
 
@@ -102,7 +102,7 @@ export function classifyHealth(
   if (health.status !== "ok" || health.value === null) return "safe";
   if (health.value >= thresholds.warning) return "safe";
   if (health.value >= thresholds.danger) return "warning";
-  if (health.value > 1) return "danger";
+  if (health.value >= 1) return "danger";
   return "liquidatable";
 }
 
