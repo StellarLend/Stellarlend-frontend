@@ -24,6 +24,7 @@ import {
   nativeToScVal,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { isContractId } from "@/lib/stellar-address";
 import { decodeContractError, type DecodedContractError } from "@/lib/errors/decode";
 
 export const HEALTH_FACTOR_SCALE = 10_000n;
@@ -50,9 +51,12 @@ export type LendingPosition = {
 export const NETWORK_PASSPHRASE =
   config.networkPassphrase ?? (config.network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET);
 
-/** A Stellar contract ID is a 56-character strkey starting with `C`. */
+/**
+ * A Stellar contract ID is a valid C… StrKey (checksum-verified).
+ * @deprecated Use isContractId from "@/lib/stellar-address".
+ */
 export function isValidContractId(id: string | undefined | null): id is string {
-  return typeof id === "string" && /^C[A-Z2-7]{55}$/.test(id);
+  return isContractId(id);
 }
 
 /** On-chain mode is available only with a contract ID and an RPC endpoint. */

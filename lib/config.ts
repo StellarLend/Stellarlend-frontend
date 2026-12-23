@@ -1,6 +1,7 @@
-import { Networks, StrKey } from "@stellar/stellar-sdk";
+import { Networks } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import { parseRpcFallbackUrls } from "./rpc";
+import { isContractId } from "./stellar-address";
 
 // Well-known Stellar testnet asset issuers
 // Source for USDC & EURC: Circle official testnet documentation
@@ -14,16 +15,10 @@ export const TESTNET_ISSUERS = {
 
 /**
  * Validates whether a string is a valid StrKey-encoded Soroban Contract ID (starts with 'C', 56 chars).
+ * @deprecated Use isContractId from "@/lib/stellar-address".
  */
 export function isValidContractAddress(address?: string | null): boolean {
-  if (!address || typeof address !== "string") return false;
-  const trimmed = address.trim();
-  if (!/^C[A-Z0-9]{55}$/.test(trimmed)) return false;
-  try {
-    return StrKey.isValidContract(trimmed);
-  } catch {
-    return false;
-  }
+  return isContractId(address);
 }
 
 export const STELLAR_NETWORKS = ["testnet", "futurenet", "mainnet"] as const;
@@ -119,7 +114,7 @@ export function createContractIdSchema(fieldName: string, isOptional = false) {
     .refine(
       (val) => {
         if (!val) return isOptional;
-        return StrKey.isValidContract(val);
+        return isContractId(val);
       },
       {
         message: `${fieldName} must be a valid C... Soroban contract address`,
