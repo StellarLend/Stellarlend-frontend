@@ -37,6 +37,8 @@ All commands below match `package.json`:
 | `npm run test:e2e` | `playwright test` | Run Playwright end-to-end browser tests. |
 | `npm run test:integration` | `vitest run --config vitest.integration.config.ts` | Run Soroban contract-client integration tests against a local Stellar Quickstart node. |
 
+See [TypeScript and ESLint compatibility](./README.md#typescript-and-eslint-compatibility) for the installed TypeScript version and why the project has not moved to TypeScript 7.
+
 ### Playwright E2E Setup
 
 Before running `npm run test:e2e` for the first time, install the Chromium browser binary:
