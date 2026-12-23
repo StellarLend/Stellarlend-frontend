@@ -1,3 +1,9 @@
+import { formatTokenAmount } from "./format";
+import { toBaseUnits, type AmountError, type AmountResult } from "./amount";
+
+/** Formats base units using the shared token amount formatter. */
+export { formatTokenAmount as formatAmount };
+
 /**
  * Demo-ledger: pure storage layer for simulated positions.
  *
@@ -20,17 +26,8 @@ const MAX_BASE_UNITS = MAX_WHOLE_UNITS * SCALE;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export type ParseError =
-  | "empty"
-  | "invalid-format"
-  | "negative"
-  | "too-many-decimals"
-  | "too-large"
-  | "not-finite";
-
-export type ParseResult =
-  | { ok: true; value: bigint }
-  | { ok: false; error: ParseError };
+export type ParseError = AmountError | "not-finite";
+export type ParseResult = AmountResult;
 
 export type Position = {
   supplied: bigint;
@@ -43,60 +40,10 @@ export type Ledger = Record<string, Position>;
 
 /**
  * Strictly parse a user-supplied amount string into integer base units.
- *
- * Accepts:  "0", "1", "0.5", "100.0000001"
- * Rejects:  "", "1e3", "0x10", "Infinity", "NaN", "-1", " 5 ", "1.12345678"
+ * Delegated to the canonical `toBaseUnits` in `lib/amount.ts`.
  */
 export function parseAmount(input: string, decimals: number = DECIMALS): ParseResult {
-  if (input === "") return { ok: false, error: "empty" };
-  const trimmed = input.trim();
-  if (trimmed !== input) return { ok: false, error: "invalid-format" };
-
-  // Only allow: optional digits, optional dot, optional digits after dot — no
-  // signs, exponents, hex prefixes, or whitespace.
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
-    // Detect specific bad cases for better error messages
-    if (trimmed === "Infinity" || trimmed === "NaN" || !isFinite(Number(trimmed))) {
-      return { ok: false, error: "not-finite" };
-    }
-    return { ok: false, error: "invalid-format" };
-  }
-
-  const [whole, frac = ""] = trimmed.split(".");
-
-  if (frac.length > decimals) {
-    return { ok: false, error: "too-many-decimals" };
-  }
-
-  // Pad the fractional part to exactly `decimals` digits
-  const paddedFrac = frac.padEnd(decimals, "0");
-
-  // Combine whole + fractional into a single bigint
-  const baseUnits = BigInt(whole) * BigInt(10 ** decimals) + BigInt(paddedFrac);
-
-  if (baseUnits === BigInt(0)) {
-    // "0" or "0.0000000" — still technically valid input but guard callers
-    return { ok: true, value: BigInt(0) };
-  }
-
-  if (baseUnits > MAX_BASE_UNITS) {
-    return { ok: false, error: "too-large" };
-  }
-
-  return { ok: true, value: baseUnits };
-}
-
-/**
- * Convert a BigInt base unit amount to a human-readable decimal string.
- * e.g. 1_5000000n (7 decimals) -> "1.5"
- */
-export function formatAmount(baseUnits: bigint, decimals: number = DECIMALS): string {
-  const scale = BigInt(10 ** decimals);
-  const whole = baseUnits / scale;
-  const frac = baseUnits % scale;
-  if (frac === BigInt(0)) return whole.toString();
-  const fracStr = frac.toString().padStart(decimals, "0").replace(/0+$/, "");
-  return `${whole}.${fracStr}`;
+  return toBaseUnits(input, decimals);
 }
 
 /**

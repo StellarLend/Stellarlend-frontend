@@ -8,11 +8,13 @@ import {
 } from "@stellar/stellar-sdk";
 import type { xdr } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { formatTokenAmount } from "./format";
+
+export { formatTokenAmount };
 
 const EVENT_SCHEMA_VERSION = 1;
 const EVENT_PAGE_SIZE = 100;
 const RECENT_LEDGER_WINDOW = 10_000;
-const TOKEN_SCALE = BigInt(10_000_000);
 const SIMULATION_SOURCE = "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
 
 export type FlashActivity =
@@ -84,6 +86,67 @@ export function deriveFeeBps(fee: bigint, amount: bigint): string | null {
   const whole = hundredths / BigInt(100);
   const fraction = (hundredths % BigInt(100)).toString().padStart(2, "0");
   return fraction === "00" ? whole.toString() : `${whole}.${fraction}`;
+}
+
+export type FeeSummary = {
+  count: number;
+  eventCount: number;
+  observedCount: number;
+  median: string | null;
+  max: string | null;
+  medianBps: string | null;
+  maxBps: string | null;
+};
+
+function bpsToHundredths(value: string): number {
+  const [whole = "0", fraction = ""] = value.split(".");
+  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+}
+
+function hundredthsToBps(value: number): string {
+  const whole = Math.floor(value / 100);
+  const fraction = String(value % 100).padStart(2, "0");
+  return fraction === "00" ? String(whole) : `${whole}.${fraction}`;
+}
+
+export function summarizeFees(activity: readonly FlashActivity[]): FeeSummary {
+  const observed = activity.flatMap((event) => {
+    if (event.kind !== "loan") return [];
+    const bps = deriveFeeBps(event.fee, event.amount);
+    return bps === null ? [] : [bps];
+  });
+  const count = activity.length;
+
+  if (observed.length === 0) {
+    return {
+      count,
+      eventCount: count,
+      observedCount: 0,
+      median: null,
+      max: null,
+      medianBps: null,
+      maxBps: null,
+    };
+  }
+
+  const sorted = observed.map(bpsToHundredths).sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  const medianHundredths =
+    sorted.length % 2 === 1
+      ? sorted[middle]
+      : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
+  const median = hundredthsToBps(medianHundredths);
+  const max = hundredthsToBps(sorted[sorted.length - 1]);
+
+  return {
+    count,
+    eventCount: count,
+    observedCount: observed.length,
+    median,
+    max,
+    medianBps: median,
+    maxBps: max,
+  };
 }
 
 export function decodeFlashEvent(event: EventRecord): FlashActivity | null {
@@ -213,12 +276,6 @@ export async function fetchFlashLoanParams(): Promise<{ maxFlashBps: bigint; pau
     throw new Error("The lending contract returned an invalid flash-loan pause state.");
   }
   return { maxFlashBps, paused: pausedValue };
-}
-
-export function formatTokenAmount(amount: bigint): string {
-  const whole = amount / TOKEN_SCALE;
-  const fraction = (amount % TOKEN_SCALE).toString().padStart(7, "0").replace(/0+$/, "");
-  return fraction ? `${whole.toLocaleString("en-US")}.${fraction}` : whole.toLocaleString("en-US");
 }
 
 export function formatUtilization(bps: bigint): string {

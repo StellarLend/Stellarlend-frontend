@@ -1,21 +1,34 @@
-import { NextIntlClientProvider } from "next-intl";
-import { getMessages } from "next-intl/server";
-import { Header } from "@/components/header";
-import { Footer } from "@/components/footer";
-import { WalletProvider } from "@/components/wallet";
+import type { Metadata } from "next";
+import { setRequestLocale, getTranslations } from "next-intl/server";
 import { DocsPage } from "@/components/docs-page";
+import { getDocsData } from "@/lib/docs-data";
+import { buildMetadata } from "@/lib/site";
 
-export default async function Page({ params }: { params: Promise<{ locale: string }> }) {
+export const revalidate = 300;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
   const { locale } = await params;
-  const messages = await getMessages({ locale });
+  const t = await getTranslations({ locale, namespace: "meta.docs" });
 
-  return (
-    <NextIntlClientProvider locale={locale} messages={messages}>
-      <WalletProvider>
-        <Header />
-        <main className="mx-auto max-w-6xl px-4 py-10"><DocsPage /></main>
-        <Footer />
-      </WalletProvider>
-    </NextIntlClientProvider>
-  );
+  return buildMetadata({
+    locale,
+    path: "/docs",
+    title: t("title"),
+    description: t("description"),
+  });
+}
+
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const docsData = await getDocsData();
+  return <DocsPage data={docsData} />;
 }

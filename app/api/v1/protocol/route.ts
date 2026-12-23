@@ -1,7 +1,7 @@
 import { protocolCache, PROTOCOL_TTL } from "@/lib/api/cache";
 import { fetchProtocolMetrics } from "@/lib/api/lending";
-import { apiRateLimiter, getClientIp } from "@/lib/api/rate-limit";
-import { errorResponse, jsonResponse, mapApiError } from "@/lib/api/response";
+import { checkApiRateLimit } from "@/lib/api/rate-limit";
+import { errorResponse, jsonResponse, mapApiError, withRequestId } from "@/lib/api/response";
 import {
   PROTOCOL_CACHE_CONTROL,
   type ProtocolResponse,
@@ -10,16 +10,16 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request): Promise<Response> {
-  const rate = apiRateLimiter.check(getClientIp(request));
+export const GET = withRequestId(async (request: Request, _context: unknown, requestId: string): Promise<Response> => {
+  const rate = checkApiRateLimit(request);
   if (!rate.allowed) {
     return errorResponse("RATE_LIMITED", "Too many requests", 429, {
       "Retry-After": String(rate.retryAfterSec),
-    });
+    }, requestId);
   }
 
   try {
-    const metrics = await protocolCache.getOrLoad(
+    const { value: metrics, isStale } = await protocolCache.getOrLoadWithMeta(
       "protocol",
       PROTOCOL_TTL,
       fetchProtocolMetrics,
@@ -33,8 +33,15 @@ export async function GET(request: Request): Promise<Response> {
       fetchedAt: metrics.fetchedAt,
     };
 
-    return jsonResponse(body, 200, PROTOCOL_CACHE_CONTROL);
+    return jsonResponse(
+      body,
+      200,
+      PROTOCOL_CACHE_CONTROL,
+      request,
+      requestId,
+      isStale ? { "X-Cache": "stale" } : undefined,
+    );
   } catch (error) {
-    return mapApiError(error);
+    return mapApiError(error, requestId);
   }
-}
+});

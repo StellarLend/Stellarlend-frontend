@@ -12,6 +12,9 @@ export default defineConfig(async () => {
     },
     test: {
       environment: "node",
+      // lib/config.ts only accepts http://localhost RPC/Horizon URLs in development;
+      // the Quickstart network the integration tests target is served over plain http.
+      env: { NODE_ENV: "development" as const },
       globals: true,
       testTimeout: 60000,
       include: ["integration/**/*.test.ts"],

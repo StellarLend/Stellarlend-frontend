@@ -1,10 +1,31 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
-import { MARKETS, formatCurrency, formatNumber, formatPercent, type Locale, type Market } from "@/lib/markets";
+import {
+  MARKETS,
+  buildMarketQueryString,
+  filterAndSortMarkets,
+  formatCurrency,
+  formatNumber,
+  formatPercent,
+  parseMarketQueryParams,
+  parseMarketSort,
+  type Locale,
+  type Market,
+  type MarketPositionMap,
+  type MarketSortKey,
+} from "@/lib/markets";
 import { Button, Card, Stat } from "@/components/ui";
 import { useWallet } from "./wallet";
 import { config, explorer, txExplorer } from "@/lib/config";
+import {
+  calculateMinReserve,
+  needsTrustline,
+  classifyTrustlineError,
+  type TrustlineErrorKind,
+} from "@/lib/horizon";
 import { normaliseAmountInput } from "@/lib/amount-input";
 import { fetchLiveMarketParams, bpsToPercent } from "@/lib/market-params";
 import { toBaseUnits, DECIMALS, type AmountError } from "@/lib/amount";
@@ -28,23 +49,47 @@ import {
   type Ledger,
 } from "@/lib/demo-ledger";
 import OraclePanel from "./oracle-panel";
-import { fetchOracleAssetPrices, type OracleAssetPrice } from "@/lib/oracle";
+import { PortfolioRisk } from "./portfolio-risk";
+import { useOracleGuard } from "@/hooks/use-oracle-guard";
+import { TradePreview } from "./trade-preview";
 import {
   buildDemoRateModelSnapshot,
   fetchRateModelSnapshot,
   type RateModelSnapshot,
 } from "@/lib/rate-model";
-import { RateChart, defaultRateChartLabels, type RateChartLabels } from "./rate-chart";
+import {
+  RateChart,
+  defaultRateChartLabels,
+  type RateChartLabels,
+  type RateChartOverlay,
+} from "./rate-chart";
+import { RateSimulator } from "./rate-simulator";
 
 import MarketCard from "./markets/market-card";
 import TradeSheet from "./markets/trade-sheet";
+import { useWatchlist } from "@/hooks/use-watchlist";
+import TrustlinePrompt, { TRUSTLINE_ERROR_MESSAGE_KEYS } from "./trustline-prompt";
 import { useProtocolStatus } from "./protocol-status";
+import { HealthIndicator } from "./health-indicator";
+import { TxToastsProvider, TxToastRegion, useTxToasts } from "./tx-toasts";
+import { usePendingTxs } from "@/hooks/use-pending-txs";
 
 export default function MarketsApp() {
+  return (
+    <TxToastsProvider>
+      <MarketsAppInner />
+      <TxToastRegion />
+    </TxToastsProvider>
+  );
+}
+
+function MarketsAppInner() {
+  const { addToast } = useTxToasts();
   const {
     address,
     balance,
     balances,
+    rawAccount,
     isUnfunded,
     error,
     openPicker,
@@ -58,6 +103,14 @@ export default function MarketsApp() {
   const locale = useLocale() as Locale;
   const t = useTranslations("market");
   const tStatus = useTranslations("protocolStatus");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const initialQuery = parseMarketQueryParams(searchParams);
+  const [searchInput, setSearchInput] = useState(initialQuery.q);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialQuery.q);
+  const [sortBy, setSortBy] = useState<MarketSortKey>(initialQuery.sort);
+  const [mineOnly, setMineOnly] = useState(initialQuery.mine);
   const { status: protocolStatus, isActionAllowed } = useProtocolStatus();
   const [ledger, setLedger] = useState<Ledger>({});
   const [resetNotice, setResetNotice] = useState(false);
@@ -71,9 +124,41 @@ export default function MarketsApp() {
   const [loadingPosition, setLoadingPosition] = useState(false);
   const [tx, setTx] = useState<LendingTx | null>(null);
 
+  // Persistent pending-tx store: persists hashes to localStorage, resumes
+  // polling on reload, and surfaces the duplicate guard.
+  const pendingTxs = usePendingTxs({
+    address,
+    onSettled: (entry) => {
+      // Invalidate the position query so the UI reflects the confirmed state.
+      if (entry.status === "confirmed") {
+        void refreshPosition();
+      }
+    },
+  });
+
   const configured = isOnChainConfigured();
   const onChainMode = Boolean(address && configured);
   const busy = tx?.status === "pending";
+
+  // Watchlist: starred markets persisted in localStorage
+  const { watchlist, isStarred, toggle: toggleStar } = useWatchlist(address);
+
+  // Classic assets need a trustline before they can be held, supplied or repaid.
+  // The shared pure helper matches the selected asset against the Horizon
+  // balances map via getAssetKey.
+  const missingTrustline = Boolean(address) && needsTrustline(sel, balances);
+  const nativeDetail = balances["native"];
+  const nativeBalanceXlm = nativeDetail ? Number(nativeDetail.balance) : 0;
+  const nativeSellingXlm = nativeDetail ? Number(nativeDetail.sellingLiabilities ?? "0") : 0;
+  // Prefer the exact Horizon reserve; fall back to the reserve already excluded from `available`.
+  const minReserveXlm = rawAccount
+    ? calculateMinReserve(rawAccount)
+    : Math.max(
+        0,
+        nativeBalanceXlm - nativeSellingXlm - (nativeDetail ? Number(nativeDetail.available) : 0)
+      );
+  const spendableXlm = nativeBalanceXlm - nativeSellingXlm - minReserveXlm;
+  const trustlineBlocksAction = missingTrustline && (mode === "supply" || mode === "repay");
 
   const refreshPosition = useCallback(async () => {
     if (!address || !configured) {
@@ -114,30 +199,16 @@ export default function MarketsApp() {
   const [rateSnapshot, setRateSnapshot] = useState<RateModelSnapshot>(() =>
     buildDemoRateModelSnapshot()
   );
+  const [rateOverlay, setRateOverlay] = useState<{
+    snapshotKey: string;
+    overlay: RateChartOverlay;
+  } | null>(null);
 
   const panelRef = useRef<HTMLElement | null>(null);
+  const selectedSymbol = sel?.symbol;
 
-  const [oraclePrices, setOraclePrices] = useState<Record<string, OracleAssetPrice>>({});
-  const [timeSource, setTimeSource] = useState<"ledger" | "browser">("ledger");
-  const [isLoadingOracle, setIsLoadingOracle] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    setIsLoadingOracle(true);
-    fetchOracleAssetPrices()
-      .then((res) => {
-        if (!active) return;
-        setOraclePrices(res.prices);
-        setTimeSource(res.timeSource);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setIsLoadingOracle(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { prices: oraclePrices, timeSource, isLoading: isLoadingOracle, evaluate: evaluateOracle } = useOracleGuard();
+  // Oracle prices and staleness are managed by useOracleGuard (30s React Query refetch).
 
   const activeMarkets = useMemo<Market[]>(() => {
     return markets.map((m) => {
@@ -163,6 +234,55 @@ export default function MarketsApp() {
     });
   }, [oraclePrices, markets]);
 
+  // Debounce search input by 150ms before filtering & syncing URL
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  // Persist search, sort, and position filter in URL query (?q=&sort=&mine=1)
+  useEffect(() => {
+    const nextQs = buildMarketQueryString(
+      { q: debouncedSearch, sort: sortBy, mine: mineOnly },
+      searchParams
+    );
+    if (nextQs === searchParams.toString()) return;
+    router.replace(nextQs ? `${pathname}?${nextQs}` : pathname, { scroll: false });
+  }, [debouncedSearch, sortBy, mineOnly, pathname, router, searchParams]);
+
+  const marketPositions = useMemo<MarketPositionMap>(() => {
+    const map: MarketPositionMap = { ...ledger };
+    if (onChainMode && position) {
+      for (const m of activeMarkets) {
+        if (m.live) {
+          map[m.symbol] = {
+            supplied: position.collateral,
+            borrowed: position.debt,
+          };
+        }
+      }
+    }
+    return map;
+  }, [ledger, onChainMode, position, activeMarkets]);
+
+  const visibleMarkets = useMemo(
+    () => {
+      const filtered = filterAndSortMarkets(
+        activeMarkets,
+        { q: debouncedSearch, sort: sortBy, mine: mineOnly },
+        marketPositions
+      );
+      // Starred markets float to the top
+      if (watchlist.length === 0) return filtered;
+      const starred = filtered.filter((m) => watchlist.includes(m.symbol));
+      const rest = filtered.filter((m) => !watchlist.includes(m.symbol));
+      return [...starred, ...rest];
+    },
+    [activeMarkets, debouncedSearch, sortBy, mineOnly, marketPositions, watchlist]
+  );
+
   // Keep the selected market in sync when live params / prices update
   useEffect(() => {
     if (!sel) return;
@@ -175,17 +295,20 @@ export default function MarketsApp() {
   }, [ledger]);
   const [trustlineLoading, setTrustlineLoading] = useState<string | null>(null);
   const [trustlineMsg, setTrustlineMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [trustlineError, setTrustlineError] = useState<{ symbol: string; kind: TrustlineErrorKind } | null>(null);
 
   async function handleAddTrustline(market: Market) {
     if (market.asset === "native") return;
     setTrustlineLoading(market.symbol);
     setTrustlineMsg(null);
+    setTrustlineError(null);
     try {
       await addTrustline(market.asset);
       setTrustlineMsg({ type: "success", text: t("trustlineAdded") });
-    } catch (err: any) {
-      const errorText = err?.message || t("txCancelled");
-      setTrustlineMsg({ type: "error", text: errorText });
+    } catch (err) {
+      const kind = classifyTrustlineError(err);
+      setTrustlineError({ symbol: market.symbol, kind });
+      setTrustlineMsg({ type: "error", text: t(TRUSTLINE_ERROR_MESSAGE_KEYS[kind]) });
     } finally {
       setTrustlineLoading(null);
     }
@@ -250,12 +373,16 @@ export default function MarketsApp() {
 
   // Scroll the inline (sm+) panel into view when a market is selected.
   useEffect(() => {
-    if (!sel) return;
+    if (!selectedSymbol) return;
     if (typeof window === "undefined") return;
-    if (window.matchMedia("(min-width: 640px)").matches) {
+    if (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(min-width: 640px)").matches
+    ) {
       panelRef.current?.scrollIntoView({ block: "nearest" });
+      panelRef.current?.querySelector("h2")?.focus();
     }
-  }, [sel]);
+  }, [selectedSymbol]);
 
   function closeSheet() {
     setSel(null);
@@ -279,6 +406,11 @@ export default function MarketsApp() {
     }
     return resolved;
   }, [t]);
+  const rateSnapshotKey = [
+    rateSnapshot.source,
+    ...Object.values(rateSnapshot.params).map((value) => value.toString()),
+    rateSnapshot.diagnostics.utilization_bps.toString(),
+  ].join(":");
 
   const risk = useMemo(() => computeRisk(ledger, activeMarkets), [ledger, activeMarkets]);
 
@@ -308,7 +440,9 @@ export default function MarketsApp() {
   }
 
   async function submit() {
-    if (!sel || busy) return;
+    if (!sel || busy || oracleGuard.blocked) return;
+    // A missing classic-asset trustline makes supply/repay fail on-chain; block it.
+    if (trustlineBlocksAction) return;
     // Accept locale-formatted input (e.g. "1.234,5" in Spanish), then parse
     // strictly into base units.
     const normalized = normaliseAmountInput(amt, locale);
@@ -325,9 +459,35 @@ export default function MarketsApp() {
 
     if (onChainMode && sel.live && address) {
       setMsg(null);
-      setTx({ status: "pending", hash: null, error: null });
       const action = mode === "supply" ? "deposit" : mode;
-      const result = await submitLendingAction(address, action, n, setTx);
+
+      // Block duplicate: same action + asset already pending.
+      if (pendingTxs.isDuplicate(action, sel.symbol)) {
+        setMsg({ text: t("status.duplicatePending"), isError: true });
+        return;
+      }
+
+      const toastId = addToast({
+        action,
+        symbol: sel.symbol,
+        tx: { status: "pending", hash: null, error: null },
+      });
+      setTx({ status: "pending", hash: null, error: null });
+      const result = await submitLendingAction(address, action, n, (updatedTx) => {
+        setTx(updatedTx);
+        addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
+        // Persist to localStorage as soon as the hash is available.
+        if (updatedTx.hash && updatedTx.status === "pending") {
+          pendingTxs.record({
+            hash: updatedTx.hash,
+            action,
+            asset: sel.symbol,
+            amount: n.toString(),
+            submittedAt: Date.now(),
+            status: "pending",
+          });
+        }
+      });
       if (result.status === "confirmed") {
         setAmt("");
         await refreshPosition();
@@ -433,20 +593,55 @@ export default function MarketsApp() {
   };
   const currentBlockedReason = !isDemoMode ? getBlockedReason(mode) : null;
   const currentBlocked = !isDemoMode && !isActionAllowed(mode);
+  const oracleGuard = evaluateOracle(mode);
+  const oracleReasonId = oracleGuard.reason ? "oracle-guard-reason" : undefined;
+  const tradeActions = ["supply", "borrow", "withdraw", "repay"] as const;
+
+  // Duplicate guard: block re-submission while the same action+asset is pending.
+  const lendingAction = mode === "supply" ? "deposit" : mode;
+  const duplicatePending =
+    onChainMode && Boolean(sel) && pendingTxs.isDuplicate(lendingAction, sel?.symbol ?? "");
 
   const tradePanel = sel ? (
     <div className="space-y-4">
       <div className="grid grid-cols-4 gap-1 text-sm" role="tablist" aria-label={`${sel.symbol} ${t("actions")}`}>
-        {(["supply", "borrow", "withdraw", "repay"] as const).map((x) => {
+        {tradeActions.map((x) => {
           const blockedReason = !isDemoMode ? getBlockedReason(x) : null;
           const isBlocked = !isDemoMode && !isActionAllowed(x);
           return (
             <button
               key={x}
               role="tab"
+              data-action={x}
               aria-selected={mode === x}
+              tabIndex={mode === x ? 0 : -1}
               disabled={isBlocked}
               title={blockedReason ? tStatus("actionBlockedTooltip", { reason: blockedReason }) : undefined}
+              onKeyDown={(event) => {
+                const direction =
+                  event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                if (!direction) return;
+
+                const tabs = Array.from(
+                  event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                    '[role="tab"]:not(:disabled)'
+                  ) ?? []
+                );
+                const currentIndex = tabs.indexOf(event.currentTarget);
+                if (currentIndex < 0 || tabs.length < 2) return;
+
+                event.preventDefault();
+                const nextTab = tabs[(currentIndex + direction + tabs.length) % tabs.length];
+                const nextAction = tradeActions.find(
+                  (action) => action === nextTab.dataset.action
+                );
+                if (!nextAction) return;
+
+                nextTab.focus();
+                setMode(nextAction);
+                setMsg(null);
+                setTx(null);
+              }}
               onClick={() => {
                 if (isBlocked) return;
                 setMode(x);
@@ -471,6 +666,16 @@ export default function MarketsApp() {
           {tStatus("actionBlockedTooltip", { reason: currentBlockedReason })}
         </div>
       )}
+      {missingTrustline && (
+        <TrustlinePrompt
+          symbol={sel.symbol}
+          spendableXlm={spendableXlm}
+          issuer={sel.asset !== "native" ? sel.asset.issuer : undefined}
+          isAdding={trustlineLoading === sel.symbol}
+          error={trustlineError?.symbol === sel.symbol ? trustlineError.kind : null}
+          onAdd={() => handleAddTrustline(sel)}
+        />
+      )}
       <input
         inputMode="decimal"
         placeholder={t("amountIn", { symbol: sel.symbol })}
@@ -482,11 +687,26 @@ export default function MarketsApp() {
       <button
         className="btn w-full"
         onClick={submit}
-        disabled={busy || currentBlocked}
-        title={currentBlockedReason ? tStatus("actionBlockedTooltip", { reason: currentBlockedReason }) : undefined}
+        disabled={busy || currentBlocked || trustlineBlocksAction || duplicatePending}
+        title={
+          duplicatePending
+            ? t("status.duplicatePending")
+            : currentBlockedReason
+            ? tStatus("actionBlockedTooltip", { reason: currentBlockedReason })
+            : undefined
+        }
       >
         {busy ? t("status.pending") : t("confirm", { action: t(mode) })}
       </button>
+      <TradePreview
+        currentCollateralUsd={risk.collateralUsd}
+        currentBorrowUsd={risk.borrowUsd}
+        currentLimitUsd={risk.limitUsd}
+        currentHealth={risk.health}
+        projected={null}
+        oracleGuard={oracleGuard}
+        oracleGuardId={oracleReasonId}
+      />
       {msg && (
         <p
           className={msg.isError ? "text-amber-400 text-sm" : "mut text-sm"}
@@ -564,6 +784,7 @@ export default function MarketsApp() {
             {t("connectFreighter")}
           </Button>
         )}
+        <HealthIndicator />
         <div className="grid w-full grid-cols-3 gap-3 text-sm sm:w-auto sm:gap-6">
           <Stat k={t("collateral")} v={collateralText} />
           <Stat k={t("borrowed")} v={borrowedText} />
@@ -575,23 +796,72 @@ export default function MarketsApp() {
         </div>
       </Card>
 
+      <PortfolioRisk ledger={marketPositions as Ledger} markets={activeMarkets} />
+
+      {/* Search, sort, and position filter controls */}
+      <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex-1 sm:max-w-xs">
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={t("controls.searchPlaceholder")}
+            aria-label={t("controls.searchLabel")}
+            className="w-full"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex min-w-0 max-w-full items-center gap-2 text-sm">
+            <span className="mut whitespace-nowrap">{t("controls.sortLabel")}</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(parseMarketSort(e.target.value))}
+              aria-label={t("controls.sortLabel")}
+              className="min-w-0 max-w-full rounded-lg border border-[var(--line)] bg-transparent px-3 py-1.5 text-sm"
+            >
+              <option value="default">{t("controls.sortDefault")}</option>
+              <option value="supplyApy">{t("controls.sortSupplyApy")}</option>
+              <option value="borrowApy">{t("controls.sortBorrowApy")}</option>
+              <option value="utilization">{t("controls.sortUtilization")}</option>
+            </select>
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={mineOnly}
+              onChange={(e) => setMineOnly(e.target.checked)}
+              aria-label={t("controls.myPositionsOnly")}
+            />
+            <span>{t("controls.myPositionsOnly")}</span>
+          </label>
+        </div>
+      </Card>
+
       {/* Mobile: stacked cards */}
       <div className="space-y-3 sm:hidden">
-        {activeMarkets.map((m) => {
-          const p = ledger[m.symbol];
-          const suppliedFloat = p ? toFloat(p.supplied, m.decimals) : 0;
-          const borrowedFloat = p ? toFloat(p.borrowed, m.decimals) : 0;
-          return (
-            <MarketCard
-              key={m.symbol}
-              market={m}
-              locale={locale}
-              supplied={p ? suppliedFloat : null}
-              borrowed={p ? borrowedFloat : null}
-              onTrade={() => openTrade(m)}
-            />
-          );
-        })}
+        {visibleMarkets.length === 0 ? (
+          <Card className="p-6 text-center text-sm mut" role="status">
+            {t("controls.noResults")}
+          </Card>
+        ) : (
+          visibleMarkets.map((m) => {
+            const p = ledger[m.symbol];
+            const suppliedFloat = p ? toFloat(p.supplied, m.decimals) : 0;
+            const borrowedFloat = p ? toFloat(p.borrowed, m.decimals) : 0;
+            return (
+              <MarketCard
+                key={m.symbol}
+                market={m}
+                locale={locale}
+                supplied={p ? suppliedFloat : null}
+                borrowed={p ? borrowedFloat : null}
+                starred={isStarred(m.symbol)}
+                onStar={(market) => toggleStar(market.symbol)}
+                onTrade={() => openTrade(m)}
+              />
+            );
+          })
+        )}
       </div>
 
       {trustlineMsg && (
@@ -605,10 +875,11 @@ export default function MarketsApp() {
 
       {/* sm+: table */}
       <Card className="hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[640px] text-left text-sm">
+        <table aria-label={t("title")} className="w-full min-w-[640px] text-left text-sm">
           <thead className="mut">
             <tr className="border-b border-[var(--line)]">
               {[
+                "★",
                 t("asset"),
                 t("price"),
                 t("supplyApy"),
@@ -619,16 +890,23 @@ export default function MarketsApp() {
                 t("totalSupplied"),
                 t("yourPosition"),
                 t("wallet"),
-                "",
+                t("trade"),
               ].map((h) => (
-                <th key={String(h)} className="p-4 font-medium">
+                <th key={String(h)} scope="col" className="p-4 font-medium">
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {activeMarkets.map((m) => {
+            {visibleMarkets.length === 0 ? (
+              <tr>
+                <td colSpan={12} className="p-6 text-center text-sm mut" role="status">
+                  {t("controls.noResults")}
+                </td>
+              </tr>
+            ) : (
+              visibleMarkets.map((m) => {
               const rawP = ledger && typeof ledger === "object" ? ledger[m.symbol] : undefined;
               const p =
                 rawP && typeof rawP === "object" && typeof rawP.supplied === "bigint" && typeof rawP.borrowed === "bigint"
@@ -650,6 +928,25 @@ export default function MarketsApp() {
                 capFloat && capFloat > 0 ? Math.min(100, Math.round((m.totalSupply / capFloat) * 100)) : 0;
               return (
                 <tr key={m.symbol} className="border-b border-[var(--line)] last:border-0">
+                  <td className="p-4">
+                    <button
+                      type="button"
+                      aria-pressed={isStarred(m.symbol)}
+                      aria-label={
+                        isStarred(m.symbol)
+                          ? t("watchlist.unstarAriaLabel", { symbol: m.symbol })
+                          : t("watchlist.starAriaLabel", { symbol: m.symbol })
+                      }
+                      onClick={() => toggleStar(m.symbol)}
+                      className={`rounded p-1 text-lg leading-none transition-colors ${
+                        isStarred(m.symbol)
+                          ? "text-yellow-400 hover:text-yellow-300"
+                          : "text-zinc-500 hover:text-yellow-400"
+                      }`}
+                    >
+                      {isStarred(m.symbol) ? "★" : "☆"}
+                    </button>
+                  </td>
                   <td className="p-4">
                     <b>{m.symbol}</b> <span className="mut">{m.name}</span>
                   </td>
@@ -767,7 +1064,8 @@ export default function MarketsApp() {
                   </td>
                 </tr>
               );
-            })}
+            })
+            )}
           </tbody>
         </table>
       </Card>
@@ -787,7 +1085,7 @@ export default function MarketsApp() {
             className="card hidden max-w-md space-y-4 p-6 sm:block"
           >
             <div className="flex items-center justify-between">
-              <h2 id={`trade-heading-${sel.symbol}`} className="text-xl font-semibold">{sel.symbol}</h2>
+              <h2 id={`trade-heading-${sel.symbol}`} tabIndex={-1} className="text-xl font-semibold">{sel.symbol}</h2>
               {sel.depositCapRemaining !== null && sel.depositCapRemaining !== undefined && (
                 <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300">
                   {t("remainingCapacity", {
@@ -812,6 +1110,19 @@ export default function MarketsApp() {
         history={rateSnapshot.history}
         source={rateSnapshot.source}
         labels={rateChartLabels}
+        overlay={
+          rateOverlay?.snapshotKey === rateSnapshotKey
+            ? rateOverlay.overlay
+            : undefined
+        }
+      />
+      <RateSimulator
+        key={rateSnapshotKey}
+        params={rateSnapshot.params}
+        utilizationBps={rateSnapshot.diagnostics.utilization_bps}
+        onOverlayChange={(overlay) =>
+          setRateOverlay(overlay ? { snapshotKey: rateSnapshotKey, overlay } : null)
+        }
       />
 
       <div className="flex items-center justify-between text-xs mut">

@@ -9,6 +9,7 @@ import {
   rpc,
   scValToNative,
 } from "@stellar/stellar-sdk";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -43,14 +44,62 @@ async function waitForRpcReady(server: rpc.Server, timeoutMs = 60000) {
   throw new Error(`Timeout waiting for RPC at ${RPC_URL}`);
 }
 
-async function fundKeypair(publicKey: string) {
+// Quickstart reports Soroban RPC healthy before its Friendbot is up, so early
+// requests get 502s. Retry until Friendbot answers or the timeout expires.
+async function fundKeypair(publicKey: string, timeoutMs = 120000) {
   console.log(`Funding account ${publicKey} via Friendbot...`);
   const friendbotUrl = `${HORIZON_URL}/friendbot?addr=${encodeURIComponent(publicKey)}`;
-  const res = await fetch(friendbotUrl);
-  if (!res.ok) {
-    throw new Error(`Friendbot funding failed for ${publicKey}: ${res.status} ${await res.text()}`);
+  const start = Date.now();
+  let lastError = "";
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(friendbotUrl);
+      if (res.ok) {
+        console.log(`Funded ${publicKey}`);
+        return;
+      }
+      lastError = `${res.status} ${await res.text()}`;
+      // A 4xx other than 429 will not succeed on retry.
+      if (res.status >= 400 && res.status < 500 && res.status !== 429) break;
+    } catch (err: unknown) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    await wait(3000);
   }
-  console.log(`Funded ${publicKey}`);
+  throw new Error(`Friendbot funding failed for ${publicKey}: ${lastError}`);
+}
+
+type SignableTx = Parameters<rpc.Server["sendTransaction"]>[0] & { sign: (kp: Keypair) => void };
+
+// Submit a prepared transaction and wait for a final status. sendTransaction can
+// return ERROR / TRY_AGAIN_LATER without the hash ever landing, so polling
+// getTransaction blindly would hang until the job timeout.
+async function submitAndWait(
+  server: rpc.Server,
+  tx: SignableTx,
+  label: string,
+  timeoutMs = 60000
+): Promise<rpc.Api.GetTransactionResponse> {
+  let sent = await server.sendTransaction(tx);
+  for (let attempt = 0; sent.status === "TRY_AGAIN_LATER" && attempt < 10; attempt++) {
+    await wait(2000);
+    sent = await server.sendTransaction(tx);
+  }
+  if (sent.status !== "PENDING" && sent.status !== "DUPLICATE") {
+    const detail = sent.errorResult ? sent.errorResult.toXDR("base64") : "";
+    throw new Error(`${label}: sendTransaction returned ${sent.status} ${detail}`);
+  }
+  const start = Date.now();
+  let status = await server.getTransaction(sent.hash);
+  while (status.status === "NOT_FOUND") {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error(`${label}: transaction ${sent.hash} not found after ${timeoutMs}ms`);
+    }
+    await wait(1000);
+    status = await server.getTransaction(sent.hash);
+  }
+  console.log(`${label}: ${status.status}`);
+  return status;
 }
 
 async function main() {
@@ -94,23 +143,18 @@ async function main() {
 
     installTx = await server.prepareTransaction(installTx);
     installTx.sign(adminKeypair);
-    const installRes = await server.sendTransaction(installTx);
-
-    let txStatus = await server.getTransaction(installRes.hash);
-    while (txStatus.status === "NOT_FOUND") {
-      await wait(1000);
-      txStatus = await server.getTransaction(installRes.hash);
-    }
+    const txStatus = await submitAndWait(server, installTx, "Upload WASM");
     if (txStatus.status !== "SUCCESS") {
       throw new Error(`WASM upload failed with status: ${txStatus.status}`);
     }
 
+    // The upload returns the WASM hash as bytes (a Uint8Array, not a Buffer). The
+    // hash is just SHA-256 of the WASM, so fall back to computing it locally.
     const wasmHashVal = txStatus.returnValue ? scValToNative(txStatus.returnValue) : null;
-    const wasmHash: Buffer = Buffer.isBuffer(wasmHashVal)
-      ? wasmHashVal
-      : typeof wasmHashVal === "string"
-      ? Buffer.from(wasmHashVal, "hex")
-      : (installOp as unknown as { wasm: Buffer }).wasm;
+    const wasmHash: Buffer =
+      wasmHashVal instanceof Uint8Array && wasmHashVal.length === 32
+        ? Buffer.from(wasmHashVal)
+        : createHash("sha256").update(wasmBytes).digest();
 
     console.log(`Installed WASM.`);
 
@@ -131,13 +175,7 @@ async function main() {
 
     createTx = await server.prepareTransaction(createTx);
     createTx.sign(adminKeypair);
-    const deployRes = await server.sendTransaction(createTx);
-
-    let deployStatus = await server.getTransaction(deployRes.hash);
-    while (deployStatus.status === "NOT_FOUND") {
-      await wait(1000);
-      deployStatus = await server.getTransaction(deployRes.hash);
-    }
+    const deployStatus = await submitAndWait(server, createTx, "Create contract");
     if (deployStatus.status !== "SUCCESS") {
       throw new Error(`Contract deployment failed: ${deployStatus.status}`);
     }
@@ -163,13 +201,7 @@ async function main() {
 
   initTx = await server.prepareTransaction(initTx);
   initTx.sign(adminKeypair);
-  const initRes = await server.sendTransaction(initTx);
-
-  let initStatus = await server.getTransaction(initRes.hash);
-  while (initStatus.status === "NOT_FOUND") {
-    await wait(1000);
-    initStatus = await server.getTransaction(initRes.hash);
-  }
+  const initStatus = await submitAndWait(server, initTx, "Initialize");
   console.log(`Initialized contract. Status: ${initStatus.status}`);
 
   const depositAmount = 1_000_000_000n;
@@ -192,13 +224,7 @@ async function main() {
 
   depositTx = await server.prepareTransaction(depositTx);
   depositTx.sign(userKeypair);
-  const depRes = await server.sendTransaction(depositTx);
-
-  let depStatus = await server.getTransaction(depRes.hash);
-  while (depStatus.status === "NOT_FOUND") {
-    await wait(1000);
-    depStatus = await server.getTransaction(depRes.hash);
-  }
+  const depStatus = await submitAndWait(server, depositTx, "Deposit");
   console.log(`Deposit completed with status: ${depStatus.status}`);
 
   const envContent = [

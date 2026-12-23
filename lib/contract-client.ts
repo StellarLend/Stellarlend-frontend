@@ -3,6 +3,7 @@ import {
   Address,
   Contract,
   Keypair,
+  StrKey,
   TimeoutInfinite,
   TransactionBuilder,
   nativeToScVal,
@@ -35,6 +36,12 @@ function getRpcServer(rpcUrl?: string): rpc.Server {
   });
 }
 
+function validateContractId(contractId: string): void {
+  if (!contractId || !StrKey.isValidContract(contractId)) {
+    throw new Error(`Invalid contract ID: ${contractId}`);
+  }
+}
+
 export function pauseTypeToScVal(pauseType: PauseType, asVec = false): xdr.ScVal {
   if (asVec) {
     return nativeToScVal([pauseType], { type: ["symbol"] });
@@ -49,6 +56,7 @@ export async function readContract(
   rpcUrl = config.rpc,
   networkPassphrase = config.networkPassphrase
 ): Promise<unknown> {
+  validateContractId(contractId);
   const server = getRpcServer(rpcUrl);
   const tx = new TransactionBuilder(new Account(SIMULATION_SOURCE, "0"), {
     fee: "100",
@@ -171,22 +179,37 @@ export async function get_pause_state(
   }
 }
 
+/** Default pause TTL for set_pause: roughly one day of 5-second ledgers. */
+export const DEFAULT_PAUSE_TTL_LEDGERS = 17_280;
+
+/**
+ * Calls the lending contract's `set_pause(pause_type, paused, ttl_ledgers)`.
+ * The admin keypair signs as the transaction source, which satisfies the
+ * contract's admin/guardian auth check.
+ */
 export async function set_pause(
   adminKeypair: Keypair,
   pauseType: PauseType,
   paused: boolean,
   contractId = config.lendingId,
   rpcUrl = config.rpc,
-  networkPassphrase = config.networkPassphrase
+  networkPassphrase = config.networkPassphrase,
+  ttlLedgers = DEFAULT_PAUSE_TTL_LEDGERS
 ): Promise<string> {
+  validateContractId(contractId);
   const server = getRpcServer(rpcUrl);
   const adminAccount = await server.getAccount(adminKeypair.publicKey());
+  // TransactionBuilder.build() bumps the source account's sequence number, so the
+  // probe transaction below would leave the real one with a skipped sequence
+  // (txBadSeq). Build each transaction from its own copy of the account.
+  const startSequence = adminAccount.sequenceNumber();
+  const freshAccount = () => new Account(adminKeypair.publicKey(), startSequence);
 
   let pauseArg = pauseTypeToScVal(pauseType);
   try {
-    const tx = new TransactionBuilder(adminAccount, { fee: "10000", networkPassphrase })
+    const tx = new TransactionBuilder(freshAccount(), { fee: "10000", networkPassphrase })
       .addOperation(
-        new Contract(contractId).call("set_pause", new Address(adminKeypair.publicKey()).toScVal(), pauseArg, nativeToScVal(paused))
+        new Contract(contractId).call("set_pause", pauseArg, nativeToScVal(paused), nativeToScVal(ttlLedgers, { type: "u32" }))
       )
       .setTimeout(TimeoutInfinite)
       .build();
@@ -200,9 +223,9 @@ export async function set_pause(
   }
 
   const preparedTx = await server.prepareTransaction(
-    new TransactionBuilder(adminAccount, { fee: "10000", networkPassphrase })
+    new TransactionBuilder(freshAccount(), { fee: "10000", networkPassphrase })
       .addOperation(
-        new Contract(contractId).call("set_pause", new Address(adminKeypair.publicKey()).toScVal(), pauseArg, nativeToScVal(paused))
+        new Contract(contractId).call("set_pause", pauseArg, nativeToScVal(paused), nativeToScVal(ttlLedgers, { type: "u32" }))
       )
       .setTimeout(TimeoutInfinite)
       .build()

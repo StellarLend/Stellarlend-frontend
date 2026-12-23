@@ -5,9 +5,6 @@ const withNextIntl = createNextIntlPlugin();
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // TODO(drips-wave): re-enable type checking during build — ~40 pre-existing type errors from merged PRs
-  // (lib/multisig/decode.ts, missing lib/health, lib/liquidation.ts, ...). `npm run type-check` still reports them.
-  typescript: { ignoreBuildErrors: true },
   /**
    * Static security headers applied to every route.
    *
@@ -51,13 +48,27 @@ const nextConfig = {
             // Disable DNS prefetching of links on the page to reduce
             // information leakage and improve privacy
             key: "X-DNS-Prefetch-Control",
-            value: "on",
+            value: "off",
+          },
+          {
+            // Isolate browsing context group while allowing popups (e.g. Albedo/xBull wallets)
+            // to communicate back via window.opener / postMessage
+            key: "Cross-Origin-Opener-Policy",
+            value: "same-origin-allow-popups",
+          },
+          {
+            // Prevent cross-origin documents from loading this app's resources
+            key: "Cross-Origin-Resource-Policy",
+            value: "same-origin",
           },
         ],
       },
     ];
   },
 };
+
+// Named export so tests can inspect the static headers without the plugin wrappers.
+export { nextConfig };
 
 // Enable bundle analyzer when ANALYZE=true
 const withAnalyzer = withBundleAnalyzer({

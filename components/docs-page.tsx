@@ -1,35 +1,81 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { config, explorer } from "@/lib/config";
-import { MARKETS, formatPercent, type Locale, type Market } from "@/lib/markets";
-import { fetchLiveMarketParams, bpsToPercent } from "@/lib/market-params";
+import { formatPercentFromBps } from "@/lib/format";
+import { getStaticDocsData, type DocsData } from "@/lib/docs-data";
+import type { ParamSource } from "@/lib/markets";
 import { Section } from "@/components/ui/section";
 
-export function DocsPage() {
+export interface DocsPageProps {
+  data?: DocsData;
+}
+
+function SourceBadge({
+  source,
+  chainLabel,
+  demoLabel,
+}: {
+  source: ParamSource;
+  chainLabel: string;
+  demoLabel: string;
+}) {
+  const isChain = source === "chain";
+  return (
+    <span
+      data-source={source}
+      className={
+        isChain
+          ? "inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-300"
+          : "inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-300"
+      }
+    >
+      {isChain ? chainLabel : demoLabel}
+    </span>
+  );
+}
+
+const ENV_VARS = [
+  { name: "NEXT_PUBLIC_STELLAR_NETWORK", optional: false },
+  { name: "NEXT_PUBLIC_HORIZON_URL", optional: false },
+  { name: "NEXT_PUBLIC_SOROBAN_RPC_URL", optional: false },
+  { name: "NEXT_PUBLIC_LENDING_CONTRACT_ID", optional: false },
+  { name: "NEXT_PUBLIC_ORACLE_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_TOKEN_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_MULTISIG_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_AMM_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID", optional: true },
+  { name: "NEXT_PUBLIC_AMM_TOKEN_A_HORIZON_ASSET", optional: true },
+  { name: "NEXT_PUBLIC_AMM_TOKEN_B_HORIZON_ASSET", optional: true },
+  { name: "NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE", optional: true },
+  { name: "NEXT_PUBLIC_SOROBAN_RPC_FALLBACK_URLS", optional: true },
+  { name: "NEXT_PUBLIC_XLM_ASSET_ADDRESS", optional: true },
+  { name: "NEXT_PUBLIC_USDC_ASSET_ADDRESS", optional: true },
+  { name: "NEXT_PUBLIC_EURC_ASSET_ADDRESS", optional: true },
+  { name: "NEXT_PUBLIC_BTC_ASSET_ADDRESS", optional: true },
+  { name: "NEXT_PUBLIC_SITE_URL", optional: true },
+  { name: "NEXT_PUBLIC_CSP_REPORT_URI", optional: true },
+  { name: "NEXT_PUBLIC_ERROR_ENDPOINT", optional: true },
+  { name: "NEXT_PUBLIC_ORACLE_MAX_AGE_SECONDS", optional: true },
+  { name: "NEXT_PUBLIC_USDC_ISSUER", optional: true },
+  { name: "NEXT_PUBLIC_EURC_ISSUER", optional: true },
+  { name: "NEXT_PUBLIC_BTC_ISSUER", optional: true },
+  { name: "TRUSTED_PROXY_HOPS", optional: true },
+];
+
+export function DocsPage({ data }: DocsPageProps) {
   const t = useTranslations("docs");
   const locale = useLocale();
   const flashLoansHref = locale === "es" ? "/es/flash-loans" : "/flash-loans";
-  const [markets, setMarkets] = useState<Market[]>(MARKETS);
+  const docsData = data ?? getStaticDocsData();
 
-  useEffect(() => {
-    let active = true;
-    fetchLiveMarketParams(MARKETS)
-      .then((live) => {
-        if (active) setMarkets(live);
-      })
-      .catch(() => {
-        // keep defaults
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const chainBadgeLabel = t("sourceBadge.chain");
+  const demoBadgeLabel = t("sourceBadge.demo");
 
   return (
     <article className="mx-auto max-w-3xl space-y-10">
-      <h1 className="text-4xl font-bold">{t("title")}</h1>
+      <h1 className="text-3xl font-bold break-words sm:text-4xl">{t("title")}</h1>
 
       <Section contentClassName="mut space-y-3 text-sm leading-relaxed" title={t("overview.title")}>
         <p>{t("overview.body")}</p>
@@ -55,7 +101,24 @@ export function DocsPage() {
       </Section>
 
       <Section contentClassName="mut space-y-3 text-sm leading-relaxed" title={t("riskParameters.title")}>
-        <p>{t("riskParameters.body")}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p>{t("riskParameters.body")}</p>
+          <SourceBadge
+            source={docsData.source}
+            chainLabel={chainBadgeLabel}
+            demoLabel={demoBadgeLabel}
+          />
+        </div>
+
+        {docsData.rpcFailed && (
+          <p
+            role="status"
+            className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+          >
+            {t("riskParameters.rpcFallbackNote")}
+          </p>
+        )}
+
         <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[var(--line)] bg-zinc-900/50 uppercase mut">
@@ -64,28 +127,33 @@ export function DocsPage() {
                 <th className="p-3">{t("riskParameters.maxLtv")}</th>
                 <th className="p-3">{t("riskParameters.liquidationThreshold")}</th>
                 <th className="p-3">{t("riskParameters.supplyCap")}</th>
+                <th className="p-3">{t("riskParameters.borrowCap")}</th>
+                <th className="p-3">{t("riskParameters.supplyApy")}</th>
+                <th className="p-3">{t("riskParameters.borrowApy")}</th>
                 <th className="p-3">{t("riskParameters.minBorrow")}</th>
+                <th className="p-3">{t("riskParameters.source")}</th>
               </tr>
             </thead>
             <tbody>
-              {markets.map((m) => {
-                const ltvVal = m.ltvBps !== undefined ? bpsToPercent(m.ltvBps) : m.ltv * 100;
-                const liqVal = m.liqThresholdBps !== undefined ? bpsToPercent(m.liqThresholdBps) : 80;
-                const capStr = !m.supplyCap || m.supplyCap === BigInt(0) ? t("riskParameters.uncapped") : m.supplyCap.toString();
-                const minBorrowStr = m.minBorrow ? `${m.minBorrow.toString()} stroops` : "1.0";
-
-                return (
-                  <tr key={m.symbol} className="border-b border-[var(--line)] last:border-0">
-                    <td className="p-3 font-medium">
-                      {m.symbol} <span className="mut">({m.sources?.ltv ?? "demo"})</span>
-                    </td>
-                    <td className="p-3">{formatPercent(ltvVal, locale as Locale)}</td>
-                    <td className="p-3">{formatPercent(liqVal, locale as Locale)}</td>
-                    <td className="p-3 font-mono">{capStr}</td>
-                    <td className="p-3 font-mono">{minBorrowStr}</td>
-                  </tr>
-                );
-              })}
+              {docsData.markets.map((m) => (
+                <tr key={m.symbol} className="border-b border-[var(--line)] last:border-0">
+                  <td className="p-3 font-medium">{m.symbol}</td>
+                  <td className="p-3 font-mono">{formatPercentFromBps(m.ltvBps)}</td>
+                  <td className="p-3 font-mono">{formatPercentFromBps(m.liqThresholdBps)}</td>
+                  <td className="p-3 font-mono">{m.supplyCap ?? t("riskParameters.uncapped")}</td>
+                  <td className="p-3 font-mono">{m.borrowCap ?? t("riskParameters.uncapped")}</td>
+                  <td className="p-3 font-mono">{formatPercentFromBps(m.supplyApyBps)}</td>
+                  <td className="p-3 font-mono">{formatPercentFromBps(m.borrowApyBps)}</td>
+                  <td className="p-3 font-mono">{m.minBorrow ?? t("riskParameters.notSet")}</td>
+                  <td className="p-3">
+                    <SourceBadge
+                      source={m.source}
+                      chainLabel={chainBadgeLabel}
+                      demoLabel={demoBadgeLabel}
+                    />
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -103,30 +171,63 @@ export function DocsPage() {
       </Section>
 
       <Section contentClassName="mut space-y-3 text-sm leading-relaxed" title={t("contracts.title")}>
-        <ul className="space-y-1 break-all font-mono text-xs">
-          <li>
-            {t("contracts.label")}: {config.lendingId ? (
-              <a className="break-all underline" href={explorer(config.lendingId)} target="_blank" rel="noreferrer">
-                {config.lendingId}
-              </a>
-            ) : (
-              t("contracts.notDeployed")
-            )}
-          </li>
-        </ul>
+        <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[var(--line)] bg-zinc-900/50 uppercase mut">
+              <tr>
+                <th className="p-3">{t("contracts.contract")}</th>
+                <th className="p-3">{t("contracts.address")}</th>
+                <th className="p-3">{t("contracts.source")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {docsData.contracts.map((c) => (
+                <tr key={c.key} className="border-b border-[var(--line)] last:border-0">
+                  <td className="p-3 font-medium">{t(`contracts.names.${c.key}`)}</td>
+                  <td className="p-3 break-all font-mono">
+                    {c.contractId && c.explorerUrl ? (
+                      <a
+                        className="break-all underline"
+                        href={c.explorerUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {c.contractId}
+                      </a>
+                    ) : (
+                      t("contracts.notDeployed")
+                    )}
+                  </td>
+                  <td className="p-3">
+                    <SourceBadge
+                      source={c.source}
+                      chainLabel={chainBadgeLabel}
+                      demoLabel={demoBadgeLabel}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Section>
 
       <Section contentClassName="mut space-y-3 text-sm leading-relaxed" title={t("env.title")}>
-        <ul className="list-disc space-y-1 pl-5 font-mono text-xs">
-          {[
-            "NEXT_PUBLIC_STELLAR_NETWORK",
-            "NEXT_PUBLIC_HORIZON_URL",
-            "NEXT_PUBLIC_SOROBAN_RPC_URL",
-            "NEXT_PUBLIC_LENDING_CONTRACT_ID",
-          ].map((entry) => (
-            <li key={entry}>{entry}</li>
+        <dl className="space-y-3 text-xs">
+          {ENV_VARS.map(({ name, optional }) => (
+            <div key={name} className="flex flex-col gap-1 border-b border-[var(--line)] pb-2 last:border-0">
+              <dt className="break-all font-mono font-medium text-foreground">
+                {name}
+                {optional && (
+                  <span className="ml-2 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                    {t("env.optional")}
+                  </span>
+                )}
+              </dt>
+              <dd className="mut">{t(`env.descriptions.${name}`)}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
       </Section>
     </article>
   );
