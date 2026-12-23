@@ -213,7 +213,7 @@ export function MultisigApp() {
             onClick={refreshData}
             disabled={isFetching}
             className="btn-ghost text-xs px-3 py-1.5 rounded-lg border border-[var(--line)]"
-            title="Refresh on-chain state"
+            title={t("actions.titles.refresh")}
           >
             {isFetching ? t("refreshing") : t("refresh")}
           </button>
