@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import {
   classifyHealth,
-  formatHealthFactor,
   getHealthFactor,
   isNotifyEnabled,
   loadThresholds,
@@ -30,6 +30,10 @@ function currentPermission(): NotificationPermissionState {
 }
 
 export function useHealthMonitor(user: string) {
+  const locale = useLocale();
+  const tNotification = useTranslations("market.healthNotification");
+  const tStatus = useTranslations("market.healthStatus");
+
   const [health, setHealth] = useState<HealthFactor | null>(null);
   const [status, setStatus] = useState<MonitorStatus>("loading");
   const [thresholds, setThresholdsState] = useState<Thresholds>(() =>
@@ -42,12 +46,16 @@ export function useHealthMonitor(user: string) {
 
   const thresholdsRef = useRef(thresholds);
   const notifyRef = useRef(notifyOn);
+  const notifyCopyRef = useRef({ locale, tNotification, tStatus });
   useEffect(() => {
     thresholdsRef.current = thresholds;
   }, [thresholds]);
   useEffect(() => {
     notifyRef.current = notifyOn;
   }, [notifyOn]);
+  useEffect(() => {
+    notifyCopyRef.current = { locale, tNotification, tStatus };
+  }, [locale, tNotification, tStatus]);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,8 +90,39 @@ export function useHealthMonitor(user: string) {
         currentPermission() === "granted"
       ) {
         try {
-          new Notification("StellarLend: health factor alert", {
-            body: `Your health factor is now ${formatHealthFactor(next)} (${level}).`,
+          const {
+            locale: currentLocale,
+            tNotification: tNotif,
+            tStatus: tStat,
+          } = notifyCopyRef.current;
+
+          let formattedValue: string;
+          if (next.status === "no-debt") {
+            formattedValue = tStat("noDebt");
+          } else if (next.status === "very-safe") {
+            formattedValue = tStat("verySafe");
+          } else if (next.value === null || !Number.isFinite(next.value)) {
+            formattedValue = tStat("unavailable");
+          } else {
+            const truncated = Math.trunc(next.value * 100) / 100;
+            formattedValue = new Intl.NumberFormat(currentLocale, {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            }).format(truncated);
+          }
+
+          const levelLabels: Record<HealthLevel, string> = {
+            safe: tStat("levels.safe"),
+            warning: tStat("levels.warning"),
+            danger: tStat("levels.danger"),
+            liquidatable: tStat("levels.liquidatable"),
+          };
+
+          new Notification(tNotif("title"), {
+            body: tNotif("body", {
+              value: formattedValue,
+              level: levelLabels[level],
+            }),
             tag: `stellarlend-health-${user}`,
           });
         } catch {

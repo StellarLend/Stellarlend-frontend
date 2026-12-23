@@ -324,6 +324,10 @@
       "notificationsUnsupported": "Las notificaciones del navegador no son compatibles aquí.",
       "notificationsDenied": "Las notificaciones están bloqueadas en la configuración de tu navegador, por lo que las alertas no están disponibles."
     },
+    "healthNotification": {
+      "title": "StellarLend: alerta de factor de salud",
+      "body": "Tu factor de salud es ahora {value} ({level})."
+    },
     "preview": {
       "title": "Impacto proyectado",
       "borrowLimitUsed": "Límite de préstamo usado",
