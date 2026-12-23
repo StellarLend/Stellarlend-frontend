@@ -5,10 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import enMessages from "@/messages/en.json";
 import esMessages from "@/messages/es.json";
 import { Proposal, ProposalStatus } from "@/lib/multisig/types";
-import { getProposalDetail } from "@/lib/multisig/reads";
+import { getProposalDetail, isSigner } from "@/lib/multisig/reads";
 import { getStatusDisplay } from "@/lib/multisig/status";
 import { verifyAuthEntryBinding } from "@/lib/multisig/binding";
-import { isSigner } from "@/lib/multisig/actions";
 import { ProposalDetail } from "../proposal-detail";
 
 const wallet = vi.hoisted(() => ({
@@ -28,10 +27,10 @@ vi.mock("@/components/wallet", () => ({
 
 vi.mock("@/lib/multisig/reads", () => ({
   getProposalDetail: vi.fn(),
+  isSigner: vi.fn(),
 }));
 
 vi.mock("@/lib/multisig/actions", () => ({
-  isSigner: vi.fn(),
   approveProposal: vi.fn(),
   executeProposal: vi.fn(),
   batchExecuteProposals: vi.fn(),

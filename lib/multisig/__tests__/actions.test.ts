@@ -8,10 +8,8 @@ import {
   cancelProposal,
   buildProposalArgs,
   createProposal,
-  getSigners,
-  isSigner,
-  pollTransactionStatus,
 } from "../actions";
+import { pollTransactionStatus } from "../../rpc-tx";
 import { decodeProposalAction, decodeScVal } from "../decode";
 import { computeApprovalBindingHash } from "../binding";
 import { parseMultisigError, MULTISIG_ERROR_MESSAGES } from "../types";
@@ -319,7 +317,11 @@ describe("Multisig Actions & Soroban Integration", () => {
       } as unknown as rpc.Server;
 
       await expect(
-        pollTransactionStatus(dummyTxHash, slowRpc, 100, 20)
+        pollTransactionStatus(dummyTxHash, {
+          server: slowRpc,
+          timeoutMs: 100,
+          intervalMs: 20,
+        })
       ).rejects.toThrow(`Transaction timed out while waiting for confirmation: ${dummyTxHash}`);
     });
 
