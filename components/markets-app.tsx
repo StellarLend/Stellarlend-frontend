@@ -27,16 +27,31 @@ import {
   type TrustlineErrorKind,
 } from "@/lib/horizon";
 import { normaliseAmountInput } from "@/lib/amount-input";
-import { fetchLiveMarketParams, bpsToPercent } from "@/lib/market-params";
+import {
+  fetchLiveMarketParams,
+  bpsToPercent,
+  exceedsIsolationCeiling,
+  getIsolationRemaining,
+  getIsolationUtilizationPercent,
+} from "@/lib/market-params";
 import { toBaseUnits, DECIMALS, type AmountError } from "@/lib/amount";
 import {
   isOnChainConfigured,
   normaliseHealthFactor,
+  readDebtBreakdown,
   readPosition,
   submitLendingAction,
+  type DebtBreakdown,
   type LendingPosition,
   type LendingTx,
 } from "@/lib/lending-client";
+import { formatTokenDisplay } from "@/lib/format";
+import {
+  maxAmount,
+  projectAccruedInterest,
+  projectPosition,
+  projectRepayBreakdown,
+} from "@/lib/projection";
 import { OnboardingChecklist } from "./onboarding-checklist";
 import {
   loadLedger,
@@ -98,6 +113,7 @@ function MarketsAppInner() {
     isFunding,
     fundError,
     fundAccount,
+    signTransaction,
   } = useWallet();
   const tw = useTranslations("wallet");
   const locale = useLocale() as Locale;
@@ -120,6 +136,9 @@ function MarketsAppInner() {
   const [debouncedAmt, setDebouncedAmt] = useState("");
   const [msg, setMsg] = useState<{ text: string; isError: boolean } | null>(null);
   const [position, setPosition] = useState<LendingPosition | null>(null);
+  const [debtBreakdown, setDebtBreakdown] = useState<DebtBreakdown | null>(null);
+  const [debtSyncedAt, setDebtSyncedAt] = useState<number | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [positionError, setPositionError] = useState("");
   const [loadingPosition, setLoadingPosition] = useState(false);
   const [tx, setTx] = useState<LendingTx | null>(null);
@@ -163,15 +182,28 @@ function MarketsAppInner() {
   const refreshPosition = useCallback(async () => {
     if (!address || !configured) {
       setPosition(null);
+      setDebtBreakdown(null);
+      setDebtSyncedAt(null);
+      setElapsedSeconds(0);
       setPositionError("");
       return;
     }
     setLoadingPosition(true);
     setPositionError("");
     try {
-      setPosition(await readPosition(address));
+      const [pos, breakdown] = await Promise.all([
+        readPosition(address),
+        readDebtBreakdown(address).catch(() => null),
+      ]);
+      setPosition(pos);
+      setDebtBreakdown(breakdown);
+      setDebtSyncedAt(breakdown ? Date.now() : null);
+      setElapsedSeconds(0);
     } catch {
       setPosition(null);
+      setDebtBreakdown(null);
+      setDebtSyncedAt(null);
+      setElapsedSeconds(0);
       setPositionError(t("status.positionError"));
     } finally {
       setLoadingPosition(false);
@@ -327,6 +359,17 @@ function MarketsAppInner() {
   useEffect(() => {
     void refreshPosition();
   }, [refreshPosition]);
+
+  // Tick client-side accrued interest estimate between position refreshes.
+  useEffect(() => {
+    if (!onChainMode || !debtBreakdown || debtBreakdown.total <= 0n || debtSyncedAt === null) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - debtSyncedAt) / 1000)));
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, [onChainMode, debtBreakdown, debtSyncedAt]);
   // Load on-chain rate model params, diagnostics, and utilization history
   useEffect(() => {
     if (!config.lendingId) return;
@@ -412,6 +455,16 @@ function MarketsAppInner() {
     rateSnapshot.diagnostics.utilization_bps.toString(),
   ].join(":");
 
+  const projectedDebt = useMemo(() => {
+    if (!debtBreakdown) return null;
+    return projectAccruedInterest(
+      debtBreakdown.principal,
+      debtBreakdown.total,
+      rateSnapshot.diagnostics.applied_rate_bps,
+      elapsedSeconds,
+    );
+  }, [debtBreakdown, rateSnapshot.diagnostics.applied_rate_bps, elapsedSeconds]);
+
   const risk = useMemo(() => computeRisk(ledger, activeMarkets), [ledger, activeMarkets]);
 
   const health = onChainMode
@@ -419,12 +472,14 @@ function MarketsAppInner() {
     : risk.health;
   const collateralText = onChainMode
     ? position
-      ? t("xlmAmount", { amount: formatNumber(toFloat(position.collateral, DECIMALS), locale, 4) })
+      ? formatTokenDisplay(position.collateral, DECIMALS, "XLM", 4, locale)
       : "-"
     : formatCurrency(risk.collateralUsd, locale);
   const borrowedText = onChainMode
-    ? position
-      ? t("xlmAmount", { amount: formatNumber(toFloat(position.debt, DECIMALS), locale, 4) })
+    ? projectedDebt
+      ? formatTokenDisplay(projectedDebt.total, DECIMALS, "XLM", 4, locale)
+      : position
+      ? formatTokenDisplay(position.debt, DECIMALS, "XLM", 4, locale)
       : "-"
     : formatCurrency(risk.borrowUsd, locale);
 
@@ -473,21 +528,30 @@ function MarketsAppInner() {
         tx: { status: "pending", hash: null, error: null },
       });
       setTx({ status: "pending", hash: null, error: null });
-      const result = await submitLendingAction(address, action, n, (updatedTx) => {
-        setTx(updatedTx);
-        addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
-        // Persist to localStorage as soon as the hash is available.
-        if (updatedTx.hash && updatedTx.status === "pending") {
-          pendingTxs.record({
-            hash: updatedTx.hash,
-            action,
-            asset: sel.symbol,
-            amount: n.toString(),
-            submittedAt: Date.now(),
-            status: "pending",
-          });
+      const result = await submitLendingAction(
+        address,
+        action,
+        n,
+        {
+          signTransaction,
+          networkPassphrase: config.networkPassphrase,
+        },
+        (updatedTx) => {
+          setTx(updatedTx);
+          addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
+          // Persist to localStorage as soon as the hash is available.
+          if (updatedTx.hash && updatedTx.status === "pending") {
+            pendingTxs.record({
+              hash: updatedTx.hash,
+              action,
+              asset: sel.symbol,
+              amount: n.toString(),
+              submittedAt: Date.now(),
+              status: "pending",
+            });
+          }
         }
-      });
+      );
       if (result.status === "confirmed") {
         setAmt("");
         await refreshPosition();
@@ -524,6 +588,17 @@ function MarketsAppInner() {
       // Validate borrow against minimum borrow limit
       if (sel.minBorrow !== null && sel.minBorrow !== undefined && n < sel.minBorrow) {
         setMsg({ text: t("status.belowMinimumBorrow"), isError: true });
+        return;
+      }
+      if (exceedsIsolationCeiling(sel.isolation, n)) {
+        const remaining = getIsolationRemaining(sel.isolation!);
+        setMsg({
+          text: t("status.isolationCeilingExceeded", {
+            remaining: formatNumber(toFloat(remaining, sel.decimals), locale, sel.decimals),
+            symbol: sel.symbol,
+          }),
+          isError: true,
+        });
         return;
       }
       if (!canBorrow(ledger, sel.symbol, n, activeMarkets)) {
@@ -602,6 +677,65 @@ function MarketsAppInner() {
   const duplicatePending =
     onChainMode && Boolean(sel) && pendingTxs.isDuplicate(lendingAction, sel?.symbol ?? "");
 
+  const projected = useMemo(() => {
+    if (!sel) return null;
+    const normalized = normaliseAmountInput(amt, locale);
+    return projectPosition(
+      marketPositions as Ledger,
+      activeMarkets,
+      sel,
+      mode,
+      normalized ?? amt.trim(),
+    );
+  }, [sel, amt, locale, marketPositions, activeMarkets, mode]);
+
+  const repayBreakdownPreview = useMemo(() => {
+    if (!sel || mode !== "repay" || !projected) return null;
+    const normalized = normaliseAmountInput(amt, locale);
+    const parsed = toBaseUnits(normalized ?? amt.trim(), sel.decimals);
+    if (!parsed.ok || parsed.value <= 0n) return null;
+    const currentPrincipal =
+      onChainMode && sel.live && projectedDebt
+        ? projectedDebt.principal
+        : (marketPositions[sel.symbol]?.borrowed ?? 0n);
+    const currentAccrued =
+      onChainMode && sel.live && projectedDebt ? projectedDebt.accrued : 0n;
+    const split = projectRepayBreakdown(currentPrincipal, currentAccrued, parsed.value);
+    return {
+      currentPrincipal,
+      currentAccrued,
+      remainingPrincipal: split.remainingPrincipal,
+      remainingAccrued: split.remainingAccrued,
+      decimals: sel.decimals,
+      symbol: sel.symbol,
+      isEstimate: onChainMode && sel.live && Boolean(projectedDebt),
+    };
+  }, [sel, mode, projected, amt, locale, onChainMode, projectedDebt, marketPositions]);
+
+  function handleMax() {
+    if (!sel) return;
+    const walletBal =
+      sel.symbol === "XLM"
+        ? balance
+        : balances[sel.symbol]?.available ?? null;
+    const computed = maxAmount({
+      mode,
+      symbol: sel.symbol,
+      ledger: marketPositions as Ledger,
+      markets: activeMarkets,
+      walletBalance: walletBal,
+      xlmReserve: minReserveXlm > 0 ? minReserveXlm : 2.0,
+      debtTotal:
+        mode === "repay" && onChainMode && sel.live && projectedDebt
+          ? projectedDebt.total
+          : undefined,
+      repayBufferBps: mode === "repay" && onChainMode && sel.live ? 10 : 0,
+    });
+    if (computed !== null) {
+      setAmt(computed);
+    }
+  }
+
   const tradePanel = sel ? (
     <div className="space-y-4">
       <div className="grid grid-cols-4 gap-1 text-sm" role="tablist" aria-label={`${sel.symbol} ${t("actions")}`}>
@@ -676,14 +810,25 @@ function MarketsAppInner() {
           onAdd={() => handleAddTrustline(sel)}
         />
       )}
-      <input
-        inputMode="decimal"
-        placeholder={t("amountIn", { symbol: sel.symbol })}
-        value={amt}
-        onChange={(e) => setAmt(e.target.value)}
-        disabled={busy}
-        aria-label={t("amountIn", { symbol: sel.symbol })}
-      />
+      <div className="flex items-center gap-2">
+        <input
+          className="flex-1"
+          inputMode="decimal"
+          placeholder={t("amountIn", { symbol: sel.symbol })}
+          value={amt}
+          onChange={(e) => setAmt(e.target.value)}
+          disabled={busy}
+          aria-label={t("amountIn", { symbol: sel.symbol })}
+        />
+        <button
+          type="button"
+          className="btn-ghost rounded-lg px-3 py-2 text-xs font-semibold"
+          onClick={handleMax}
+          disabled={busy}
+        >
+          {t("debtBreakdown.max")}
+        </button>
+      </div>
       <button
         className="btn w-full"
         onClick={submit}
@@ -703,7 +848,8 @@ function MarketsAppInner() {
         currentBorrowUsd={risk.borrowUsd}
         currentLimitUsd={risk.limitUsd}
         currentHealth={risk.health}
-        projected={null}
+        projected={projected}
+        repayBreakdown={repayBreakdownPreview}
         oracleGuard={oracleGuard}
         oracleGuardId={oracleReasonId}
       />
@@ -787,7 +933,25 @@ function MarketsAppInner() {
         <HealthIndicator />
         <div className="grid w-full grid-cols-3 gap-3 text-sm sm:w-auto sm:gap-6">
           <Stat k={t("collateral")} v={collateralText} />
-          <Stat k={t("borrowed")} v={borrowedText} />
+          <div>
+            <Stat k={t("borrowed")} v={borrowedText} />
+            {onChainMode && projectedDebt && projectedDebt.total > 0n && (
+              <div className="mt-1 space-y-0.5 text-xs mut" data-testid="debt-breakdown">
+                <div>
+                  {t("debtBreakdown.principal")}:{" "}
+                  <span className="font-mono">
+                    {formatTokenDisplay(projectedDebt.principal, DECIMALS, "XLM", 4, locale)}
+                  </span>
+                </div>
+                <div>
+                  {t("debtBreakdown.accruedInterest")}:{" "}
+                  <span className="font-mono">
+                    {formatTokenDisplay(projectedDebt.accrued, DECIMALS, "XLM", 4, locale)}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
           <Stat
             k={t("health")}
             v={health === Infinity || health === null ? t("nA") : formatNumber(health, locale)}
@@ -948,7 +1112,47 @@ function MarketsAppInner() {
                     </button>
                   </td>
                   <td className="p-4">
-                    <b>{m.symbol}</b> <span className="mut">{m.name}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <b>{m.symbol}</b> <span className="mut">{m.name}</span>
+                      {m.isolation && (
+                        <span
+                          data-testid={`isolation-badge-${m.symbol}`}
+                          className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300"
+                        >
+                          {t("isolation.badge")}
+                        </span>
+                      )}
+                    </div>
+                    {m.isolation && (() => {
+                      const pct = getIsolationUtilizationPercent(m.isolation);
+                      return (
+                        <div className="mt-1.5 max-w-[180px] space-y-0.5">
+                          <div className="text-[10px] font-mono mut">
+                            {t("isolation.usageText", {
+                              percent: formatNumber(pct, locale, 0),
+                              debt: formatNumber(toFloat(m.isolation.debt, m.decimals), locale, 2),
+                              ceiling: formatNumber(toFloat(m.isolation.ceiling, m.decimals), locale, 2),
+                              symbol: m.symbol,
+                            })}
+                          </div>
+                          <div
+                            role="progressbar"
+                            aria-valuenow={pct}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label={t("isolation.utilizationAria", { percent: pct })}
+                            className="h-1 w-full overflow-hidden rounded-full bg-zinc-800"
+                          >
+                            <div
+                              className={`h-full rounded-full ${
+                                pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-400" : "bg-emerald-400"
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="p-4">
                     <div className="flex items-center gap-1.5">

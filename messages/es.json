@@ -10,6 +10,7 @@
     "flashLoans": "Préstamos flash",
     "governance": "Gobernanza",
     "amm": "AMM",
+    "vesting": "Vesting",
     "liquidate": "Liquidar"
   },
   "errors": {
@@ -172,6 +173,7 @@
       "loadingPosition": "Cargando posición on-chain…",
       "depositCapExceeded": "Este depósito superaría el límite de depósito del mercado.",
       "belowMinimumBorrow": "El préstamo solicitado está por debajo del monto mínimo.",
+      "isolationCeilingExceeded": "Este préstamo superaría el límite de deuda de aislamiento restante ({remaining} {symbol}).",
       "duplicatePending": "Ya hay una transacción pendiente para este activo. Espera a que se confirme antes de enviar otra."
     },
     "contract": "Contrato de préstamo",
@@ -208,6 +210,7 @@
       "demoSource": "Precio demo",
       "updatedAgo": "Actualizado {time}",
       "justNow": "hace un momento",
+      "clockSkew": "Desfase de reloj: la marca temporal del oráculo está adelantada respecto al libro mayor.",
       "staleWarning": "Precio obsoleto (>1h): los nuevos préstamos y liquidaciones fallarán.",
       "futureWarning": "Marca temporal futura: el contrato rechaza marcas temporales posteriores al cierre del libro mayor.",
       "bounds": "Límites",
@@ -330,8 +333,17 @@
       "healthFactor": "Factor de salud",
       "collateral": "Colateral",
       "debt": "Deuda",
+      "remainingPrincipal": "Principal restante",
+      "remainingInterest": "Interés restante",
+      "remainingInterestEst": "Interés restante (est.)",
       "warningLiquidation": "Atención: El factor de salud proyectado está cerca de la liquidación (< 1,2).",
       "dangerLiquidation": "Esta acción pondría tu posición por debajo del factor de salud mínimo (< 1,0) y arriesga la liquidación."
+    },
+    "debtBreakdown": {
+      "principal": "Principal",
+      "accruedInterest": "Interés acumulado (est.)",
+      "total": "Deuda total",
+      "max": "Máx"
     },
     "actions": "Acciones",
     "ltv": "LTV",
@@ -340,7 +352,14 @@
     "uncapped": "Sin límite",
     "demo": "demo",
     "chain": "en cadena",
-    "remainingCapacity": "Capacidad restante: {amount} {symbol}"
+    "remainingCapacity": "Capacidad restante: {amount} {symbol}",
+    "isolation": {
+      "badge": "Aislado",
+      "ceiling": "Techo de deuda",
+      "utilizationAria": "Utilización del techo de deuda aislado: {percent}%",
+      "usageText": "{percent}% usado ({debt} / {ceiling} {symbol})",
+      "remainingText": "Techo restante: {remaining} {symbol}"
+    }
   },
   "docs": {
     "title": "Documentación",
@@ -370,6 +389,7 @@
       "supplyApy": "APY suministro",
       "borrowApy": "APY préstamo",
       "minBorrow": "Préstamo mínimo",
+      "isolationCeiling": "Techo de aislamiento",
       "source": "Fuente",
       "uncapped": "Sin límite",
       "notSet": "—",
@@ -412,6 +432,7 @@
         "NEXT_PUBLIC_ORACLE_CONTRACT_ID": "ID del contrato de oráculo para precios de activos.",
         "NEXT_PUBLIC_TOKEN_CONTRACT_ID": "ID del contrato de token por defecto.",
         "NEXT_PUBLIC_MULTISIG_CONTRACT_ID": "ID del contrato multifirma para operaciones de tesorería.",
+        "NEXT_PUBLIC_VESTING_CONTRACT_ID": "ID del contrato de vesting para calendarios y reclamos de tokens.",
         "NEXT_PUBLIC_AMM_CONTRACT_ID": "ID del contrato del pool de liquidez AMM.",
         "NEXT_PUBLIC_AMM_TOKEN_A_CONTRACT_ID": "ID del contrato para el token A del pool AMM.",
         "NEXT_PUBLIC_AMM_TOKEN_B_CONTRACT_ID": "ID del contrato para el token B del pool AMM.",
@@ -680,6 +701,35 @@
       "increase": "aumento",
       "decrease": "disminución",
       "unknown": "desconocido"
+    },
+    "upgrades": {
+      "title": "Actualizaciones",
+      "currentVersion": "Versión actual",
+      "currentWasmHash": "Hash WASM actual",
+      "requiredApprovals": "Aprobaciones requeridas",
+      "approvers": "Aprobadores",
+      "minDelay": "Retraso mínimo de actualización",
+      "minDelayValue": "{ledgers} ledgers (~{time})",
+      "minDelayDescription": "Las actualizaciones aprobadas deben esperar al menos {ledgers} ledgers (~{time}) antes de ejecutarse para que los usuarios puedan revisar el cambio.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "proposalsTitle": "Propuestas de actualización",
+      "noProposals": "No se encontraron propuestas de actualización.",
+      "proposalId": "Propuesta #{id}",
+      "approvalsProgress": "{count}/{required} aprobaciones",
+      "approve": "Aprobar",
+      "approving": "Aprobando...",
+      "alreadyApproved": "Aprobado",
+      "approveSuccess": "Aprobación enviada ({hash}).",
+      "approveError": "Error al aprobar la actualización: {error}",
+      "status": {
+        "pending": "Pendiente",
+        "approved": "Aprobado",
+        "executed": "Ejecutado",
+        "cancelled": "Cancelado",
+        "expired": "Expirado",
+        "unknown": "Desconocido"
+      }
     }
   },
   "amm": {
@@ -740,9 +790,14 @@
     "poolShareAfterDeposit": "Tu participación en la piscina tras el depósito",
     "tokenAExcess": "Exceso de Token A depositado",
     "tokenBExcess": "Exceso de Token B depositado",
+    "minTokenAReceived": "Mín. Token A recibido ({slippage}% deslizamiento)",
+    "minTokenBReceived": "Mín. Token B recibido ({slippage}% deslizamiento)",
+    "minLpSharesMinted": "Mín. participaciones LP acuñadas",
     "lpSharesToBurn": "Participaciones LP para quemar",
     "tokenAReturned": "Token A devuelto",
     "tokenBReturned": "Token B devuelto",
+    "minTokenAReturned": "Mín. Token A devuelto ({slippage}% deslizamiento)",
+    "minTokenBReturned": "Mín. Token B devuelto ({slippage}% deslizamiento)",
     "lpBalanceLower": "Tu balance de LP es menor que las participaciones solicitadas.",
     "minimumFloorWarning": "Este retiro dejaría la reserva de la piscina por debajo del piso de liquidez mínima.",
     "txPending": "Transacción pendiente…",
@@ -872,6 +927,10 @@
     "multisig": {
       "title": "Gobernanza multifirma - StellarLend",
       "description": "Gestión de firmantes y ejecución de propuestas del contrato multifirma de StellarLend."
+    },
+    "vesting": {
+      "title": "Vesting de tokens - StellarLend",
+      "description": "Consulta tus asignaciones de vesting, montos consolidados y envía reclamos totales o parciales."
     },
     "multisigProposal": {
       "title": "Propuesta multifirma - StellarLend",
@@ -1035,5 +1094,41 @@
     "newSignerAddresses": "Nuevas Direcciones de Firmantes (una dirección G por línea)",
     "submitProposal": "Enviar Propuesta con Freighter",
     "submitting": "Enviando..."
+  },
+  "vesting": {
+    "title": "Vesting de tokens",
+    "subtitle": "Consulta tus asignaciones de vesting, montos exactos consolidados y envía reclamos totales o parciales.",
+    "notConfiguredTitle": "Contrato de vesting no configurado",
+    "notConfiguredBody": "Configura NEXT_PUBLIC_VESTING_CONTRACT_ID en tu entorno para cargar tus asignaciones de vesting y habilitar reclamos.",
+    "connectPrompt": "Conecta tu billetera Stellar para consultar tus asignaciones de vesting y reclamar tokens disponibles.",
+    "connectButton": "Conectar billetera",
+    "loading": "Cargando asignaciones de vesting...",
+    "loadError": "No se pudo cargar el estado de vesting.",
+    "pausedBanner": "El contrato de vesting está pausado actualmente. Los reclamos totales y parciales están deshabilitados temporalmente.",
+    "mismatchWarning": "El total consolidado calculado difiere del valor vested_at en cadena.",
+    "totalVested": "Total Consolidado",
+    "claimableTotal": "Total Reclamable",
+    "pausedDuration": "Pausado (segs)",
+    "claimSectionTitle": "Reclamar Tokens Consolidados",
+    "claimAllButton": "Reclamar Todo",
+    "partialAmountLabel": "Monto de Reclamo Parcial",
+    "partialAmountPlaceholder": "Ingresa un monto entero",
+    "claimPartialButton": "Reclamar Parcial",
+    "partialInvalid": "Ingresa un monto positivo válido.",
+    "partialExceeds": "El monto del reclamo parcial excede tu saldo reclamable.",
+    "claimError": "No se pudo enviar la transacción de reclamo.",
+    "claimSuccess": "Reclamo enviado: {hash}",
+    "grantsTitle": "Tus Asignaciones",
+    "noGrants": "No se encontraron asignaciones de vesting para esta billetera.",
+    "scheduleLinear": "Lineal",
+    "scheduleMilestone": "Por hitos",
+    "statusActive": "Activa",
+    "statusRevoked": "Revocada",
+    "progressLabel": "{percent}% consolidado",
+    "grantTotal": "Total",
+    "grantVested": "Consolidado",
+    "grantClaimed": "Reclamado",
+    "grantClaimable": "Reclamable",
+    "grantStart": "Inicio"
   }
 }

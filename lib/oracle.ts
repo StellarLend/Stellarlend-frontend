@@ -5,6 +5,7 @@ import {
 import type { xdr } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { simulateRead as simulateReadEntry } from "@/lib/soroban-read";
+import { formatRelativeTimeFromNow } from "@/lib/format";
 
 /**
  * Scale factor for on-chain oracle prices.
@@ -201,18 +202,11 @@ export function classifyPriceAge(
 }
 
 /**
- * Formats age in seconds into human readable duration ("just now", "12s ago", "5m ago", "2h ago", etc.)
+ * Formats an age in seconds as localized relative time.
  */
-export function formatAge(seconds: number | null): string {
+export function formatAge(seconds: number | null, locale = "en"): string {
   if (seconds === null) return "—";
-  if (seconds < 0) return "in the future";
-  if (seconds < 60) return `${Math.floor(seconds)}s ago`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return formatRelativeTimeFromNow(-seconds, locale);
 }
 
 /**
