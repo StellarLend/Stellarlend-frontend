@@ -19,6 +19,9 @@ export const ApiErrorCodeSchema = z.enum([
   "UPSTREAM_RPC_ERROR",
   "RATE_LIMITED",
   "INTERNAL_ERROR",
+  "FORBIDDEN",
+  "INVALID_REQUEST",
+  "PAYLOAD_TOO_LARGE",
 ]);
 
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
