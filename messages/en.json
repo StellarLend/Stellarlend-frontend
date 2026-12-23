@@ -202,6 +202,7 @@
       "demoSource": "Demo price",
       "updatedAgo": "Updated {time}",
       "justNow": "just now",
+      "clockSkew": "Clock skew detected; the oracle timestamp is ahead of the ledger.",
       "staleWarning": "Stale price (>1h old): new borrows and liquidations will fail.",
       "futureWarning": "Future-dated timestamp: contract rejects timestamp > ledger close time.",
       "bounds": "Bounds",
