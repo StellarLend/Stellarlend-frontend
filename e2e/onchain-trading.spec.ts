@@ -4,11 +4,7 @@ import { mockSorobanRpc, type SorobanScenario } from "./fixtures/soroban";
 
 const TEST_ADDRESS = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
-// TODO(ci): re-enable — CI builds without NEXT_PUBLIC_LENDING_CONTRACT_ID, so the
-// markets page stays on the demo ledger ("recorded (demo ledger)") and the mocked
-// Soroban RPC is never called; the status assertions also match several role=status
-// nodes. Needs a build with a contract ID (or a runtime override) for this spec.
-test.describe.fixme("On-Chain Trading Flows", () => {
+test.describe("On-Chain Trading Flows", () => {
   test.beforeEach(async ({ context }) => {
     await context.clearCookies();
   });
@@ -40,7 +36,7 @@ test.describe.fixme("On-Chain Trading Flows", () => {
     await confirmSupplyBtn.click();
 
     // Assert status progression: pending -> confirmed
-    const statusEl = page.locator('[role="status"]');
+    const statusEl = page.getByRole("region", { name: "XLM" }).getByRole("status");
     await expect(statusEl).toBeVisible();
     await expect(statusEl).toHaveText(/Transaction confirmed\./);
 
@@ -108,7 +104,7 @@ test.describe.fixme("On-Chain Trading Flows", () => {
     await page.getByRole("button", { name: /Confirm Borrow/i }).click();
 
     // Verify failure status is displayed
-    const statusEl = page.locator('[role="status"]');
+    const statusEl = page.getByRole("region", { name: "XLM" }).getByRole("status");
     await expect(statusEl).toBeVisible();
     await expect(statusEl).toHaveText(/Transaction failed\.|Soroban RPC rejected the transaction\./);
   });

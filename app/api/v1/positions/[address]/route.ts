@@ -1,4 +1,4 @@
-import { isValidGAddress } from "@/lib/api/address";
+import { isAccountId } from "@/lib/stellar-address";
 import { positionCache, POSITION_TTL } from "@/lib/api/cache";
 import { fetchPosition } from "@/lib/api/lending";
 import { checkApiRateLimit } from "@/lib/api/rate-limit";
@@ -28,7 +28,7 @@ export const GET = withRequestId(async (
   }
 
   const { address } = await context.params;
-  if (!isValidGAddress(address)) {
+  if (!isAccountId(address)) {
     return errorResponse("INVALID_ADDRESS", "Invalid Stellar address", 400, {}, requestId);
   }
 
