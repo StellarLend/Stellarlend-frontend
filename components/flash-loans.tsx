@@ -258,7 +258,7 @@ export default function FlashLoans() {
                 <thead className="mut">
                   <tr className="border-b border-[var(--line)]">
                     {[t("columns.activity"), t("columns.actor"), t("columns.receiver"), t("columns.asset"), t("columns.amount"), t("columns.fee"), t("columns.ledger"), t("columns.tx"), t("columns.time")].map((heading) => (
-                      <th key={heading} className="p-4 font-medium">{heading}</th>
+                      <th key={heading} scope="col" className="p-4 font-medium">{heading}</th>
                     ))}
                   </tr>
                 </thead>

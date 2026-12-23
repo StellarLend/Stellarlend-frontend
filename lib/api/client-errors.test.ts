@@ -3,7 +3,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/v1/client-errors/route";
 import { resetApiRateLimiter } from "./rate-limit";
-import { resetApiRateLimiter } from "./rate-limit";
 import { ApiErrorBodySchema } from "./schema";
 
 function errorRequest(

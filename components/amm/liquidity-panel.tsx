@@ -211,9 +211,8 @@ export default function LiquidityPanel() {
             `Pool conditions changed and your preview moved by ${difference.toFixed(2)}%. Continue with the refreshed quote?`,
           ),
         { slippageBps },
-      const kind = tab === "add" ? "addLiquidity" : "removeLiquidity";
-      const kind = tab === "add" ? "addLiquidity" : "removeLiquidity";
       );
+      const kind = tab === "add" ? "addLiquidity" : "removeLiquidity";
       track({
         hash,
         action: kind,
@@ -491,9 +490,9 @@ export default function LiquidityPanel() {
               !snapshot ||
               !configured ||
               (tab === "add"
+                ? !addPreview?.ok || !sufficientBalances || firstDepositIssues.length > 0
                 : !removePreview?.ok || !sufficientLpBalance || !aboveMinimumFloor) ||
               slippageError !== null
-                ? !addPreview?.ok || !sufficientBalances || firstDepositIssues.length > 0
             }
             onClick={() => void act()}
           >

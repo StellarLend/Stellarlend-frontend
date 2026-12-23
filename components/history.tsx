@@ -757,11 +757,11 @@ export default function History() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-[var(--line)] bg-white/5 text-xs text-[var(--muted)]">
                   <tr>
-                    <th className="px-4 py-3">{t("type")}</th>
-                    <th className="px-4 py-3">{t("amount")}</th>
-                    <th className="px-4 py-3">{t("resulting")}</th>
-                    <th className="px-4 py-3">{t("time")}</th>
-                    <th className="px-4 py-3 text-right">{t("tx")}</th>
+                    <th scope="col" className="px-4 py-3">{t("type")}</th>
+                    <th scope="col" className="px-4 py-3">{t("amount")}</th>
+                    <th scope="col" className="px-4 py-3">{t("resulting")}</th>
+                    <th scope="col" className="px-4 py-3">{t("time")}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{t("tx")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]/50">
