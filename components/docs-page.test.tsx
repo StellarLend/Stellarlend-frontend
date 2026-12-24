@@ -48,6 +48,7 @@ describe("DocsPage", () => {
         : m
     );
 
+    
     const data = await getDocsData(async () => mockLiveMarkets);
     const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
     data.contracts = [
