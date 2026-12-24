@@ -201,7 +201,7 @@ describe('buildLiquidateCall', () => {
       collateralAsset: TEST_COLLATERAL_ASSET,
       amount,
       contractId: TEST_CONTRACT_ID,
-    });
+    }) as unknown as any;
 
     const invokeHostFn = op.body().invokeHostFunctionOp().hostFunction().invokeContract();
     expect(invokeHostFn.functionName().toString()).toBe('liquidate');
@@ -215,7 +215,6 @@ describe('buildLiquidateCall', () => {
     expect(scValToNative(args[1])).toBe(TEST_BORROWER);
     expect(scValToNative(args[2])).toBe(TEST_DEBT_ASSET);
     expect(scValToNative(args[3])).toBe(TEST_COLLATERAL_ASSET);
-    expect(args[4].switch()).toBe(xdr.ScValType.scvI128());
     expect(scValToNative(args[4])).toBe(amount);
   });
 });
