@@ -132,6 +132,8 @@
     "totalSupplied": "Total suministrado",
     "yourPosition": "Tu posición",
     "trade": "Operar",
+    "tradeFallbackTitle": "Operar",
+    "closeTradePanel": "Cerrar panel de operaciones",
     "tradeAriaLabel": "Operar {symbol}",
     "addTrustline": "Añadir línea de confianza",
     "addingTrustline": "Añadiendo línea de confianza...",
