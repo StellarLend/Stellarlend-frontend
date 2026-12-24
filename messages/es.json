@@ -997,7 +997,24 @@
     "txSuccessHeading": "Liquidación enviada",
     "viewOnExplorer": "Ver transacción",
     "errorHeading": "Liquidación fallida",
-    "lookupError": "No se pudo cargar la posición"
+    "lookupError": "No se pudo cargar la posición",
+    "candidates": {
+      "heading": "Candidatos a liquidación",
+      "scannedThrough": "Escaneado hasta el ledger {ledger}",
+      "hideHealthy": "Ocultar saludables",
+      "refresh": "Actualizar",
+      "scanning": "Escaneando…",
+      "scanError": "Error en el escaneo",
+      "empty": "No se encontraron prestatarios recientes.",
+      "colAddress": "Dirección",
+      "colHealth": "Salud",
+      "colDebt": "Deuda",
+      "colStatus": "Estado",
+      "liquidatable": "Liquidable",
+      "select": "Seleccionar",
+      "selectAriaLabel": "Seleccionar prestatario {address}",
+      "refreshAriaLabel": "Actualizar candidatos"
+    }
   },
   "meta": {
     "home": {

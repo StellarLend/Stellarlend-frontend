@@ -329,3 +329,260 @@ describe('submitLiquidation', () => {
     ).rejects.toThrow(/Transaction failed on-chain/i);
   });
 });
+
+// ---------------------------------------------------------------------------
+// scanLiquidationCandidates
+// ---------------------------------------------------------------------------
+
+import {
+  scanLiquidationCandidates,
+  isPositionLiquidatable,
+  type BorrowerPosition,
+  type LiquidationParams,
+  type LiquidationCandidate,
+} from './liquidation';
+import type { LendingEventsPage } from './events';
+
+const BASE_PARAMS: LiquidationParams = {
+  liquidationThresholdBps: 8_000n,
+  closeFactorBps: 5_000n,
+  liquidationIncentiveBps: 500n,
+  gracePeriodSeconds: 0,
+};
+
+function makePosition(healthFactor: bigint, debtAmount = 1_000_000n): BorrowerPosition {
+  return {
+    collateralAmount: 2_000_000n,
+    debtAmount,
+    healthFactor,
+    lastUpdateTimestamp: 0,
+  };
+}
+
+function makeAddress(n: number): string {
+  // Deterministic 56-char G-address-shaped strings for test isolation.
+  // Real G-addresses start with 'G' and are 56 chars; we pad with zeros.
+  return `G${String(n).padStart(55, '0')}`;
+}
+
+function makeEventPage(
+  addresses: string[],
+  kind: 'borrow' | 'repay' = 'borrow',
+  hasMore = false,
+  latestLedger = 1000,
+): LendingEventsPage {
+  return {
+    events: addresses.map((user) => ({
+      id: `evt-${user}`,
+      kind,
+      user,
+      amount: 1_000_000n,
+      after: 1_000_000n,
+      timestamp: 0,
+      ledger: latestLedger,
+      txHash: 'abc',
+    })),
+    cursor: 'next',
+    hasMore,
+    latestLedger,
+  };
+}
+
+describe('scanLiquidationCandidates', () => {
+  it('de-duplicates borrowers that appear across pages', async () => {
+    const addrA = makeAddress(1);
+    const addrB = makeAddress(2);
+
+    // addrA appears in both page 1 (borrow) and page 2 (repay)
+    let call = 0;
+    const getLendingEvents = vi.fn(async () => {
+      call++;
+      if (call === 1) return makeEventPage([addrA, addrB], 'borrow', true);
+      return makeEventPage([addrA], 'repay', false); // duplicate
+    });
+
+    const getBorrowerPosition = vi.fn(async (addr: string) =>
+      makePosition(addr === addrA ? 9_000n : 11_000n),
+    );
+    const getLiquidationParams = vi.fn(async () => BASE_PARAMS);
+
+    const result = await scanLiquidationCandidates({
+      _getLendingEvents: getLendingEvents,
+      _getBorrowerPosition: getBorrowerPosition,
+      _getLiquidationParams: getLiquidationParams,
+    });
+
+    // addrA and addrB — not three entries
+    expect(result.candidates).toHaveLength(2);
+    const addresses = result.candidates.map((c) => c.address);
+    expect(addresses).toContain(addrA);
+    expect(addresses).toContain(addrB);
+    expect(getBorrowerPosition).toHaveBeenCalledTimes(2);
+  });
+
+  it('never runs more than 5 health reads concurrently', async () => {
+    const COUNT = 12;
+    const addresses = Array.from({ length: COUNT }, (_, i) => makeAddress(i + 10));
+
+    const getLendingEvents = vi.fn(async () => makeEventPage(addresses, 'borrow', false));
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const getBorrowerPosition = vi.fn(async (_addr: string) => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await Promise.resolve(); // yield to let other microtasks start
+      inFlight--;
+      return makePosition(9_500n);
+    });
+    const getLiquidationParams = vi.fn(async () => BASE_PARAMS);
+
+    await scanLiquidationCandidates({
+      concurrency: 5,
+      _getLendingEvents: getLendingEvents,
+      _getBorrowerPosition: getBorrowerPosition,
+      _getLiquidationParams: getLiquidationParams,
+    });
+
+    expect(maxInFlight).toBeLessThanOrEqual(5);
+    expect(getBorrowerPosition).toHaveBeenCalledTimes(COUNT);
+  });
+
+  it('sorts liquidatable positions first and they are marked liquidatable', async () => {
+    const unhealthy = makeAddress(20);
+    const healthy = makeAddress(21);
+
+    const getLendingEvents = vi.fn(async () =>
+      makeEventPage([healthy, unhealthy], 'borrow', false),
+    );
+
+    const getBorrowerPosition = vi.fn(async (addr: string) =>
+      addr === unhealthy ? makePosition(7_000n) : makePosition(15_000n),
+    );
+    const getLiquidationParams = vi.fn(async () => BASE_PARAMS);
+
+    const result = await scanLiquidationCandidates({
+      _getLendingEvents: getLendingEvents,
+      _getBorrowerPosition: getBorrowerPosition,
+      _getLiquidationParams: getLiquidationParams,
+    });
+
+    expect(result.candidates[0]!.address).toBe(unhealthy);
+    expect(result.candidates[0]!.liquidatable).toBe(true);
+    expect(result.candidates[1]!.address).toBe(healthy);
+    expect(result.candidates[1]!.liquidatable).toBe(false);
+  });
+
+  it('a health factor below 1.0 is below the threshold and sorts first', async () => {
+    // health factor 7000 → 0.7 < 1.0 → liquidatable
+    const addr = makeAddress(30);
+    const getLendingEvents = vi.fn(async () => makeEventPage([addr], 'borrow', false));
+    const getBorrowerPosition = vi.fn(async () => makePosition(7_000n));
+    const getLiquidationParams = vi.fn(async () => BASE_PARAMS);
+
+    const result = await scanLiquidationCandidates({
+      _getLendingEvents: getLendingEvents,
+      _getBorrowerPosition: getBorrowerPosition,
+      _getLiquidationParams: getLiquidationParams,
+    });
+
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]!.liquidatable).toBe(true);
+    expect(result.candidates[0]!.healthFactor).toBe(7_000n);
+  });
+
+  it('respects maxBorrowers cap', async () => {
+    const addresses = Array.from({ length: 10 }, (_, i) => makeAddress(i + 50));
+    const getLendingEvents = vi.fn(async () => makeEventPage(addresses, 'borrow', false));
+    const getBorrowerPosition = vi.fn(async () => makePosition(12_000n));
+    const getLiquidationParams = vi.fn(async () => BASE_PARAMS);
+
+    const result = await scanLiquidationCandidates({
+      maxBorrowers: 3,
+      _getLendingEvents: getLendingEvents,
+      _getBorrowerPosition: getBorrowerPosition,
+      _getLiquidationParams: getLiquidationParams,
+    });
+
+    expect(result.candidates.length).toBeLessThanOrEqual(3);
+    expect(getBorrowerPosition).toHaveBeenCalledTimes(result.candidates.length);
+  });
+
+  it('aborts cleanly when signal is triggered before paging starts', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const getLendingEvents = vi.fn();
+    const getBorrowerPosition = vi.fn();
+    const getLiquidationParams = vi.fn();
+
+    const result = await scanLiquidationCandidates({
+      signal: controller.signal,
+      _getLendingEvents: getLendingEvents,
+      _getBorrowerPosition: getBorrowerPosition,
+      _getLiquidationParams: getLiquidationParams,
+    });
+
+    expect(result.candidates).toHaveLength(0);
+    expect(getLendingEvents).not.toHaveBeenCalled();
+  });
+
+  it('marks candidates as error when getBorrowerPosition rejects', async () => {
+    const addr = makeAddress(60);
+    const getLendingEvents = vi.fn(async () => makeEventPage([addr], 'borrow', false));
+    const getBorrowerPosition = vi.fn(async () => { throw new Error('RPC timeout'); });
+    const getLiquidationParams = vi.fn(async () => BASE_PARAMS);
+
+    const result = await scanLiquidationCandidates({
+      _getLendingEvents: getLendingEvents,
+      _getBorrowerPosition: getBorrowerPosition,
+      _getLiquidationParams: getLiquidationParams,
+    });
+
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]!.error).toBe(true);
+    expect(result.candidates[0]!.healthFactor).toBeNull();
+  });
+
+  it('ignores deposit and withdraw events when collecting borrowers', async () => {
+    const borrowAddr = makeAddress(70);
+    const depositAddr = makeAddress(71);
+
+    const getLendingEvents = vi.fn(async () => ({
+      events: [
+        { id: '1', kind: 'borrow' as const, user: borrowAddr, amount: 1n, after: 1n, timestamp: 0, ledger: 1, txHash: '' },
+        { id: '2', kind: 'deposit' as const, user: depositAddr, amount: 1n, after: 1n, timestamp: 0, ledger: 1, txHash: '' },
+        { id: '3', kind: 'withdraw' as const, user: depositAddr, amount: 1n, after: 1n, timestamp: 0, ledger: 1, txHash: '' },
+      ],
+      cursor: '',
+      hasMore: false,
+      latestLedger: 500,
+    }));
+    const getBorrowerPosition = vi.fn(async () => makePosition(9_000n));
+    const getLiquidationParams = vi.fn(async () => BASE_PARAMS);
+
+    const result = await scanLiquidationCandidates({
+      _getLendingEvents: getLendingEvents,
+      _getBorrowerPosition: getBorrowerPosition,
+      _getLiquidationParams: getLiquidationParams,
+    });
+
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]!.address).toBe(borrowAddr);
+  });
+
+  it('reports latestLedger from the event pages', async () => {
+    const addr = makeAddress(80);
+    const getLendingEvents = vi.fn(async () => makeEventPage([addr], 'borrow', false, 42_000));
+    const getBorrowerPosition = vi.fn(async () => makePosition(9_000n));
+    const getLiquidationParams = vi.fn(async () => BASE_PARAMS);
+
+    const result = await scanLiquidationCandidates({
+      _getLendingEvents: getLendingEvents,
+      _getBorrowerPosition: getBorrowerPosition,
+      _getLiquidationParams: getLiquidationParams,
+    });
+
+    expect(result.latestLedger).toBe(42_000);
+  });
+});

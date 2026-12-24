@@ -13,6 +13,10 @@ import { ContractNotConfiguredError } from "@/lib/api/errors";
 import { decodeContractError } from "@/lib/errors/decode";
 import { getRpcServer, pollTransactionStatus } from "@/lib/rpc-tx";
 import { simulateRead } from "@/lib/soroban-read";
+import {
+  getLendingEvents,
+  type GetLendingEventsOptions,
+} from "@/lib/events";
 
 const HEALTH_FACTOR_SCALE = 10000n;
 const BPS_SCALE = 10000n;
@@ -468,4 +472,168 @@ export function formatGraceCountdown(totalSeconds: number): string {
   const minutes = Math.floor(safeSeconds / 60);
   const seconds = safeSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+// ---------------------------------------------------------------------------
+// Liquidation candidate scanner
+// ---------------------------------------------------------------------------
+
+export interface LiquidationCandidate {
+  /** Borrower G-address. */
+  address: string;
+  /** Health factor in contract scale (10 000 = 1.0). null when the read failed. */
+  healthFactor: bigint | null;
+  /** Debt amount in base units. null when the read failed. */
+  debtAmount: bigint | null;
+  /** True when healthFactor < liquidation threshold. */
+  liquidatable: boolean;
+  /** True when the position read failed. */
+  error: boolean;
+}
+
+export interface ScanLiquidationCandidatesOptions {
+  /** AbortSignal to cancel the scan when the caller unmounts. */
+  signal?: AbortSignal;
+  /** Maximum unique borrower addresses to process. Default 200. */
+  maxBorrowers?: number;
+  /** Maximum concurrent `getBorrowerPosition` calls. Default 5. */
+  concurrency?: number;
+  /** Injected `getLendingEvents` for testing. */
+  _getLendingEvents?: typeof getLendingEvents;
+  /** Injected `getBorrowerPosition` for testing. */
+  _getBorrowerPosition?: typeof getBorrowerPosition;
+  /** Injected `getLiquidationParams` for testing. */
+  _getLiquidationParams?: typeof getLiquidationParams;
+}
+
+export interface ScanLiquidationCandidatesResult {
+  candidates: LiquidationCandidate[];
+  /** Highest ledger number seen across all event pages. */
+  latestLedger: number | null;
+}
+
+/**
+ * Collects unique borrowers from paged `getLendingEvents` (borrow + repay kinds),
+ * reads each borrower's health factor with bounded concurrency, and returns
+ * candidates sorted by ascending health factor (most liquidatable first).
+ *
+ * The scan aborts cleanly when `signal` is triggered.
+ */
+export async function scanLiquidationCandidates(
+  options: ScanLiquidationCandidatesOptions = {},
+): Promise<ScanLiquidationCandidatesResult> {
+  const {
+    signal,
+    maxBorrowers = 200,
+    concurrency = 5,
+    _getLendingEvents: fetchEvents = getLendingEvents,
+    _getBorrowerPosition: fetchPosition = getBorrowerPosition,
+    _getLiquidationParams: fetchParams = getLiquidationParams,
+  } = options;
+
+  // ---- 1. Page through events, collect unique borrower addresses ----
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  let latestLedger: number | null = null;
+
+  paging: while (seen.size < maxBorrowers) {
+    if (signal?.aborted) break;
+
+    const eventOptions: GetLendingEventsOptions = cursor
+      ? { cursor }
+      : {};
+
+    const page = await fetchEvents(eventOptions);
+
+    if (page.latestLedger !== undefined) {
+      latestLedger = Math.max(latestLedger ?? 0, page.latestLedger);
+    }
+
+    for (const event of page.events) {
+      if (event.kind !== "borrow" && event.kind !== "repay") continue;
+      if (!seen.has(event.user)) {
+        seen.add(event.user);
+        if (seen.size >= maxBorrowers) break paging;
+      }
+    }
+
+    if (!page.hasMore) break;
+    cursor = page.cursor;
+  }
+
+  if (signal?.aborted) {
+    return { candidates: [], latestLedger };
+  }
+
+  // ---- 2. Fetch params once so every position check uses the same threshold ----
+  let params: LiquidationParams | null = null;
+  try {
+    params = await fetchParams();
+  } catch {
+    // params unavailable — we'll still surface health factors, just mark liquidatable as false
+  }
+
+  if (signal?.aborted) {
+    return { candidates: [], latestLedger };
+  }
+
+  // ---- 3. Read health factors with bounded concurrency ----
+  const addresses = Array.from(seen);
+  const results: LiquidationCandidate[] = [];
+
+  for (let i = 0; i < addresses.length; i += concurrency) {
+    if (signal?.aborted) break;
+
+    const batch = addresses.slice(i, i + concurrency);
+    const settled = await Promise.allSettled(
+      batch.map((addr) => fetchPosition(addr)),
+    );
+
+    for (let j = 0; j < batch.length; j++) {
+      const addr = batch[j]!;
+      const outcome = settled[j]!;
+
+      if (outcome.status === "rejected") {
+        results.push({
+          address: addr,
+          healthFactor: null,
+          debtAmount: null,
+          liquidatable: false,
+          error: true,
+        });
+        continue;
+      }
+
+      const pos = outcome.value;
+      const liquidatabilityCheck =
+        params !== null
+          ? isPositionLiquidatable(pos, params, Date.now())
+          : { liquidatable: false };
+
+      results.push({
+        address: addr,
+        healthFactor: pos.healthFactor,
+        debtAmount: pos.debtAmount,
+        liquidatable: liquidatabilityCheck.liquidatable,
+        error: false,
+      });
+    }
+  }
+
+  // ---- 4. Sort: liquidatable first, then by ascending health factor ----
+  results.sort((a, b) => {
+    // Errors go last
+    if (a.error !== b.error) return a.error ? 1 : -1;
+    // Liquidatable before healthy
+    if (a.liquidatable !== b.liquidatable) return a.liquidatable ? -1 : 1;
+    // Within group: lower health factor sorts first
+    if (a.healthFactor !== null && b.healthFactor !== null) {
+      return a.healthFactor < b.healthFactor ? -1 : a.healthFactor > b.healthFactor ? 1 : 0;
+    }
+    if (a.healthFactor === null) return 1;
+    if (b.healthFactor === null) return -1;
+    return 0;
+  });
+
+  return { candidates: results, latestLedger };
 }

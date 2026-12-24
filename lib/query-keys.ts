@@ -5,6 +5,7 @@ export const queryKeys = {
   position: (address: string) => ["liquidation", "position", address] as const,
   liquidationParams: () => ["liquidation", "params"] as const,
   crossPosition: (address: string | null | undefined) => ["cross-position", address] as const,
+  liquidationCandidates: () => ["liquidation", "candidates"] as const,
 };
 
 export const qk = queryKeys;
