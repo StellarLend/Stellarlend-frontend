@@ -89,7 +89,7 @@ export const MarketSnapshotSchema = z.object({
   active: z.boolean(),
 });
 
-export interface MarketSnapshot extends z.infer<typeof MarketSnapshotSchema> {}
+export type MarketSnapshot = z.infer<typeof MarketSnapshotSchema>;
 
 export const MarketsResponseSchema = z.object({
   markets: z.array(MarketSnapshotSchema),
@@ -97,7 +97,7 @@ export const MarketsResponseSchema = z.object({
   fetchedAt: z.iso.datetime(),
 });
 
-export interface MarketsResponse extends z.infer<typeof MarketsResponseSchema> {}
+export type MarketsResponse = z.infer<typeof MarketsResponseSchema>;
 
 export const PROTOCOL_CACHE_CONTROL =
   "public, s-maxage=15, stale-while-revalidate=60";
