@@ -393,12 +393,12 @@ export function MultisigApp() {
           <table className="w-full text-left text-sm min-w-[750px]">
             <thead className="mut border-b border-[var(--line)] text-xs">
               <tr>
-                <th className="p-4">{t("thProposal")}</th>
-                <th className="p-4">{t("thDecodedAction")}</th>
-                <th className="p-4">{t("thStatus")}</th>
-                <th className="p-4">{t("thQuorumProgress")}</th>
-                <th className="p-4">{t("thExpiry")}</th>
-                <th className="p-4 text-right">{t("thDetails")}</th>
+                <th scope="col" className="p-4">{t("thProposal")}</th>
+                <th scope="col" className="p-4">{t("thDecodedAction")}</th>
+                <th scope="col" className="p-4">{t("thStatus")}</th>
+                <th scope="col" className="p-4">{t("thQuorumProgress")}</th>
+                <th scope="col" className="p-4">{t("thExpiry")}</th>
+                <th scope="col" className="p-4 text-right">{t("thDetails")}</th>
               </tr>
             </thead>
             <tbody>

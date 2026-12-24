@@ -251,9 +251,9 @@ export function ProposalDetail({ id }: { id: number }) {
                     <table className="w-full text-left text-xs">
                       <thead className="bg-[var(--bg)] border-b border-[var(--line)] text-[11px] mut">
                         <tr>
-                          <th className="p-2.5 w-12">{t("thNum")}</th>
-                          <th className="p-2.5 w-24">{t("thScValType")}</th>
-                          <th className="p-2.5">{t("thDecodedValue")}</th>
+                          <th scope="col" className="p-2.5 w-12">{t("thNum")}</th>
+                          <th scope="col" className="p-2.5 w-24">{t("thScValType")}</th>
+                          <th scope="col" className="p-2.5">{t("thDecodedValue")}</th>
                         </tr>
                       </thead>
                       <tbody className="font-mono">

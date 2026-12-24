@@ -486,11 +486,11 @@ export function BatchProposalActions({
           <table className="w-full text-left text-sm min-w-[500px]">
             <thead className="mut border-b border-[var(--line)]">
               <tr>
-                <th className="p-3 w-10">{t("thSelect")}</th>
-                <th className="p-3">{t("thId")}</th>
-                <th className="p-3">{t("thProposer")}</th>
-                <th className="p-3">{t("thPayloadHash")}</th>
-                <th className="p-3">{t("thApprovals")}</th>
+                <th scope="col" className="p-3 w-10">{t("thSelect")}</th>
+                <th scope="col" className="p-3">{t("thId")}</th>
+                <th scope="col" className="p-3">{t("thProposer")}</th>
+                <th scope="col" className="p-3">{t("thPayloadHash")}</th>
+                <th scope="col" className="p-3">{t("thApprovals")}</th>
               </tr>
             </thead>
             <tbody>
