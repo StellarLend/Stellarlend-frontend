@@ -252,6 +252,21 @@ describe("ProposalActions Component", () => {
       esMessages.multisig.actions.status.approved,
     );
   });
+});
+
+describe("BatchProposalActions Component", () => {
+  const passedList: Proposal[] = Array.from({ length: 35 }, (_, i) => ({
+    id: i + 1,
+    proposer: "GBSRKAMUOPCLSN75TJLM52HF55R6KOH7PMSA4XDNPXXNBDWBTLMPJEOI",
+    action: `Action ${i + 1}`,
+    status: "Passed",
+    payloadHash: "4a5b6c7d8e9f" + String(i).padStart(52, "0"),
+    approvals: ["GBSRKAMUOPCLSN75TJLM52HF55R6KOH7PMSA4XDNPXXNBDWBTLMPJEOI"],
+    signerSetHash: "0000000000000000000000000000000000000000000000000000000000000001",
+    expiresAtLedger: 1250000,
+    threshold: 2,
+    totalSigners: 3,
+  }));
 
   it("shows skipped proposal IDs after batch execution", async () => {
     vi.mocked(batchExecuteProposals).mockResolvedValueOnce({
@@ -269,21 +284,6 @@ describe("ProposalActions Component", () => {
 
     expect(await screen.findByTestId("batch-skipped-proposals")).toHaveTextContent("#2");
   });
-});
-
-describe("BatchProposalActions Component", () => {
-  const passedList: Proposal[] = Array.from({ length: 35 }, (_, i) => ({
-    id: i + 1,
-    proposer: "GBSRKAMUOPCLSN75TJLM52HF55R6KOH7PMSA4XDNPXXNBDWBTLMPJEOI",
-    action: `Action ${i + 1}`,
-    status: "Passed",
-    payloadHash: "4a5b6c7d8e9f" + String(i).padStart(52, "0"),
-    approvals: ["GBSRKAMUOPCLSN75TJLM52HF55R6KOH7PMSA4XDNPXXNBDWBTLMPJEOI"],
-    signerSetHash: "0000000000000000000000000000000000000000000000000000000000000001",
-    expiresAtLedger: 1250000,
-    threshold: 2,
-    totalSigners: 3,
-  }));
 
   it("renders Passed proposals and toggles selection", async () => {
     render(<BatchProposalActions proposals={passedList.slice(0, 3)} isSignerOverride={true} />);
