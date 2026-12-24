@@ -1,6 +1,7 @@
 import { rpc } from "@stellar/stellar-sdk";
 import packageJson from "@/package.json";
 import { config } from "@/lib/config";
+import { getSorobanServer, getActiveRpcUrl } from "@/lib/rpc";
 import {
   checkApiRateLimit,
   rateLimitHeaders,
@@ -17,8 +18,8 @@ export const dynamic = "force-dynamic";
 
 const RPC_TIMEOUT_MS = 2000;
 
-async function probeLatestLedger(): Promise<number> {
-  const server = new rpc.Server(config.rpc);
+async function probeLatestLedger(): Promise<{ sequence: number; activeRpcUrl: string }> {
+  const server = getSorobanServer();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const result = await Promise.race([
@@ -34,7 +35,7 @@ async function probeLatestLedger(): Promise<number> {
     if (!Number.isSafeInteger(result.sequence) || result.sequence < 0) {
       throw new TypeError("Soroban RPC returned an invalid ledger sequence");
     }
-    return result.sequence;
+    return { sequence: result.sequence, activeRpcUrl: getActiveRpcUrl() };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
@@ -76,13 +77,13 @@ export const GET = withRequestId(async (
   }
 
   try {
-    const latestLedger = await probeLatestLedger();
+    const { sequence: latestLedger, activeRpcUrl } = await probeLatestLedger();
     const body: HealthResponse = {
       status: configCheck.ok ? "ok" : "degraded",
       version,
       checks: {
         config: configCheck,
-        rpc: { ok: true, latestLedger },
+        rpc: { ok: true, latestLedger, activeRpcUrl },
       },
     };
     return jsonResponse(body, 200, "no-store", request, requestId, rateHeaders);
@@ -95,6 +96,7 @@ export const GET = withRequestId(async (
         rpc: {
           ok: false,
           error: error instanceof Error ? error.name : "Error",
+          activeRpcUrl: getActiveRpcUrl(),
         },
       },
     };

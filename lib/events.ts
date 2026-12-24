@@ -6,6 +6,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { getSorobanServer } from "@/lib/rpc";
 import { formatRelativeTimeFromNow, formatTokenAmount } from "./format";
 import { STROOP_SCALE } from "./units";
 
@@ -292,7 +293,7 @@ export async function getLendingEvents({
     throw new Error("Lending contract ID is not configured.");
   }
 
-  const server = new rpc.Server(rpcUrl);
+  const server = getSorobanServer();
   const allTopics = topicFilters(user);
   const topicChunks: string[][][] = [];
   for (let i = 0; i < allTopics.length; i += MAX_TOPICS_PER_FILTER) {

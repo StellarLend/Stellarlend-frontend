@@ -9,6 +9,7 @@ import { MARKETS } from "@/lib/markets";
 import { ORACLE_PRICE_DECIMALS, STROOP_SCALE } from "@/lib/units";
 import { simulateRead } from "@/lib/soroban-read";
 import { ContractNotConfiguredError, UpstreamRpcError } from "./errors";
+import { getSorobanServer } from "@/lib/rpc";
 
 function priceToOracleUnits(price: number): bigint {
   const fixed = price.toFixed(ORACLE_PRICE_DECIMALS);
@@ -89,7 +90,7 @@ function requireLendingContract(): string {
 }
 
 function rpcServer(): rpc.Server {
-  return new rpc.Server(config.rpc);
+  return getSorobanServer();
 }
 
 async function simulate(

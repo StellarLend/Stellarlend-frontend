@@ -7,6 +7,7 @@ import { config } from "@/lib/config";
 import { simulateRead as simulateReadEntry } from "@/lib/soroban-read";
 import { formatRelativeTimeFromNow } from "@/lib/format";
 import { ORACLE_PRICE_DECIMALS, STROOP_SCALE } from "@/lib/units";
+import { getSorobanServer } from "@/lib/rpc";
 
 /**
  * Scale factor for on-chain oracle prices.
@@ -64,14 +65,11 @@ export type OracleAssetPrice = {
 };
 
 let cachedServer: rpc.Server | null = null;
-let cachedRpcUrl: string | null = null;
 
 function getServer(rpcUrl = config.rpc): rpc.Server {
-  if (!cachedServer || cachedRpcUrl !== rpcUrl) {
-    cachedServer = new rpc.Server(rpcUrl, {
-      allowHttp: rpcUrl.startsWith("http://"),
-    });
-    cachedRpcUrl = rpcUrl;
+  // Always use the failover-aware proxy; ignore the passed-in URL.
+  if (!cachedServer) {
+    cachedServer = getSorobanServer();
   }
   return cachedServer;
 }

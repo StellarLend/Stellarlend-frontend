@@ -19,6 +19,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { simulateRead } from "@/lib/soroban-read";
+import { getSorobanServer } from "@/lib/rpc";
 
 // ---------------------------------------------------------------------------
 // Types — mirror the contract enums
@@ -141,7 +142,7 @@ export function decodeEmergencyStateFromStorage(
 // ---------------------------------------------------------------------------
 
 function makeServer(): rpc.Server {
-  return new rpc.Server(config.rpc);
+  return getSorobanServer();
 }
 
 async function readPauseFlag(

@@ -78,6 +78,8 @@ export const HealthResponseSchema = z.object({
       ok: z.boolean(),
       latestLedger: z.number().int().nonnegative().optional(),
       error: z.string().optional(),
+      /** URL of the endpoint that responded (exposed for diagnostics). */
+      activeRpcUrl: z.string().optional(),
     }),
   }),
 });

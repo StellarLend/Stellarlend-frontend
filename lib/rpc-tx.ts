@@ -1,5 +1,6 @@
 import { rpc } from "@stellar/stellar-sdk";
 import { config } from "./config";
+import { getSorobanServer } from "./rpc";
 
 /**
  * Discriminated union returned by classifySendResult.
@@ -59,7 +60,8 @@ export interface PollTransactionStatusOptions {
 }
 
 export function getRpcServer(custom?: rpc.Server, rpcUrl?: string): rpc.Server {
-  return custom || new rpc.Server(rpcUrl || config.rpc);
+  if (custom) return custom;
+  return getSorobanServer();
 }
 
 function abortError(signal: AbortSignal): Error {

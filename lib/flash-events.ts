@@ -7,6 +7,7 @@ import {
 import { config } from "@/lib/config";
 import { simulateRead } from "@/lib/soroban-read";
 import { formatTokenAmount } from "./format";
+import { getSorobanServer } from "@/lib/rpc";
 
 export { formatTokenAmount };
 
@@ -263,7 +264,7 @@ function getServer(): rpc.Server {
   if (!config.lendingId) {
     throw new Error("Set NEXT_PUBLIC_LENDING_CONTRACT_ID to load flash-loan activity.");
   }
-  return new rpc.Server(config.rpc);
+  return getSorobanServer();
 }
 
 function symbolTopicXdr(name: string): string {
