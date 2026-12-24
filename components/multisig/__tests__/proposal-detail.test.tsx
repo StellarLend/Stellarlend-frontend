@@ -32,6 +32,8 @@ vi.mock("@/lib/multisig/reads", () => ({
 
 vi.mock("@/lib/multisig/actions", () => ({
   approveProposal: vi.fn(),
+  revokeApproval: vi.fn(),
+  expireProposal: vi.fn(),
   executeProposal: vi.fn(),
   batchExecuteProposals: vi.fn(),
   cancelProposal: vi.fn(),
@@ -137,6 +139,18 @@ describe("ProposalDetail", () => {
 
     expect(await screen.findByText(/1 \/ 2/)).toBeInTheDocument();
     expect(screen.getByText(/signers approved/i)).toBeInTheDocument();
+  });
+
+  it("lists the execution delay in the proposal summary", async () => {
+    vi.mocked(getProposalDetail).mockResolvedValue({
+      ...baseProposal,
+      executionDelay: 12,
+    });
+
+    render(<ProposalDetail id={7} />);
+
+    expect(await screen.findByText("12 ledgers")).toBeInTheDocument();
+    expect(screen.getByText(enMessages.multisig.executionDelay)).toBeInTheDocument();
   });
 
   it("hides actions for non signer", async () => {

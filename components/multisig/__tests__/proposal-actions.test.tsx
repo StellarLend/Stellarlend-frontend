@@ -6,6 +6,7 @@ import enMessages from "@/messages/en.json";
 import esMessages from "@/messages/es.json";
 import { ProposalActions, BatchProposalActions } from "../proposal-actions";
 import { Proposal } from "@/lib/multisig/types";
+import { batchExecuteProposals } from "@/lib/multisig/actions";
 
 const render = (ui: React.ReactElement, options?: any, locale = "en", messages: any = enMessages) =>
   rtlRender(ui, {
@@ -33,8 +34,15 @@ vi.mock("@/lib/multisig/reads", () => ({
 
 vi.mock("@/lib/multisig/actions", () => ({
   approveProposal: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
+  revokeApproval: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
+  expireProposal: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
   executeProposal: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
-  batchExecuteProposals: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
+  batchExecuteProposals: vi.fn().mockResolvedValue({
+    txHash: "tx123",
+    status: "confirmed",
+    executedProposalIds: [1],
+    skippedProposalIds: [],
+  }),
   cancelProposal: vi.fn().mockResolvedValue({ txHash: "tx123", status: "confirmed" }),
 }));
 
@@ -131,6 +139,56 @@ describe("ProposalActions Component", () => {
     expect((cancelBtn as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("only offers revoke to an authorized signer who approved", () => {
+    const { rerender } = render(
+      <ProposalActions proposal={activeProposal} isSignerOverride={true} />
+    );
+    expect(screen.queryByTestId("btn-revoke-approval")).toBeNull();
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ProposalActions proposal={passedProposal} isSignerOverride={true} />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByTestId("btn-revoke-approval")).toBeInTheDocument();
+  });
+
+  it("offers expiry only after the current ledger passes the expiry ledger", () => {
+    const { rerender } = render(
+      <ProposalActions
+        proposal={{ ...activeProposal, currentLedger: activeProposal.expiresAtLedger }}
+        isSignerOverride={true}
+      />
+    );
+    expect(screen.queryByTestId("btn-expire-proposal")).toBeNull();
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ProposalActions
+          proposal={{ ...activeProposal, currentLedger: activeProposal.expiresAtLedger + 1 }}
+          isSignerOverride={true}
+        />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByTestId("btn-expire-proposal")).toBeInTheDocument();
+  });
+
+  it("disables execution and shows a ledger countdown while timelocked", () => {
+    render(
+      <ProposalActions
+        proposal={{
+          ...passedProposal,
+          executableAt: 1250010,
+          currentLedger: 1250000,
+        }}
+        isSignerOverride={true}
+      />
+    );
+
+    expect(screen.getByTestId("btn-execute")).toBeDisabled();
+    expect(screen.getByTestId("execution-delay-countdown")).toHaveTextContent("10 ledgers");
+  });
+
   it("disables Approve, Execute, and Cancel on Executed proposal", async () => {
     render(<ProposalActions proposal={executedProposal} isSignerOverride={true} />);
 
@@ -193,6 +251,23 @@ describe("ProposalActions Component", () => {
     expect(screen.getByTestId("status-message").textContent).toContain(
       esMessages.multisig.actions.status.approved,
     );
+  });
+
+  it("shows skipped proposal IDs after batch execution", async () => {
+    vi.mocked(batchExecuteProposals).mockResolvedValueOnce({
+      txHash: "tx123",
+      status: "confirmed",
+      executedProposalIds: [1],
+      skippedProposalIds: [2],
+    });
+    render(<BatchProposalActions proposals={passedList.slice(0, 2)} isSignerOverride={true} />);
+
+    fireEvent.click(screen.getByTestId("checkbox-proposal-1"));
+    fireEvent.click(screen.getByTestId("checkbox-proposal-2"));
+    fireEvent.click(screen.getByTestId("btn-batch-execute-open"));
+    fireEvent.click(screen.getByTestId("btn-batch-modal-confirm"));
+
+    expect(await screen.findByTestId("batch-skipped-proposals")).toHaveTextContent("#2");
   });
 });
 
