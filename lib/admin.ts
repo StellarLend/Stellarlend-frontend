@@ -5,6 +5,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { config } from "./config";
 import { simulateRead } from "./soroban-read";
+import { getSorobanServer } from "./rpc";
 import { executeContractCall, type TxSubmitOptions } from "./tx";
 
 export type AdminRole = "admin" | "guardian" | "none";
@@ -111,7 +112,7 @@ export function encodeEmergencyStateScVal(state: EmergencyState): xdr.ScVal {
  */
 export async function getAdmin(
   contractId: string = config.lendingId,
-  rpcServer: rpc.Server = new rpc.Server(config.rpc)
+  rpcServer: rpc.Server = getSorobanServer()
 ): Promise<string | null> {
   if (!contractId) return null;
   try {
@@ -134,7 +135,7 @@ export async function getAdmin(
  */
 export async function getGuardian(
   contractId: string = config.lendingId,
-  rpcServer: rpc.Server = new rpc.Server(config.rpc)
+  rpcServer: rpc.Server = getSorobanServer()
 ): Promise<string | null> {
   if (!contractId) return null;
   try {
@@ -158,7 +159,7 @@ export async function getGuardian(
 export async function getPauseState(
   pauseType: PauseType,
   contractId: string = config.lendingId,
-  rpcServer: rpc.Server = new rpc.Server(config.rpc)
+  rpcServer: rpc.Server = getSorobanServer()
 ): Promise<boolean> {
   if (!contractId) return false;
   try {
@@ -181,7 +182,7 @@ export async function getPauseState(
  */
 export async function getContractEmergencyData(
   contractId: string = config.lendingId,
-  rpcServer: rpc.Server = new rpc.Server(config.rpc)
+  rpcServer: rpc.Server = getSorobanServer()
 ): Promise<{
   emergencyState: EmergencyState;
   pauseStates: Record<PauseType, { paused: boolean; expiresAtLedger?: number }>;

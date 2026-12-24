@@ -1,3 +1,6 @@
+import { rpc } from "@stellar/stellar-sdk";
+import { config } from "./config";
+
 export class RpcError extends Error {
   readonly status?: number;
   readonly code?: number | string;
@@ -255,4 +258,188 @@ export function createRpc(options: CreateRpcOptions) {
     },
     request,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Failover-aware Soroban RPC entry point
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the full ordered list of RPC URLs: [primary, ...fallbacks].
+ * Reads from `config` lazily so it always reflects the runtime environment.
+ */
+function getRpcUrls(): string[] {
+  const fallbacks = Array.isArray(config.rpcFallbacks) ? config.rpcFallbacks : [];
+  return [config.rpc, ...fallbacks];
+}
+
+/**
+ * Whether an error warrants failing over to the next endpoint:
+ * - Network errors and timeouts → retry on fallback
+ * - HTTP 5xx → retry on fallback
+ * - HTTP 4xx → real client error, return immediately
+ * - Simulation / contract errors → real answer, return immediately
+ */
+function isFailoverError(err: unknown): boolean {
+  if (err instanceof RpcError) {
+    // 4xx client errors are real answers
+    if (err.status !== undefined && err.status >= 400 && err.status < 500) return false;
+    // Simulation/contract errors are real answers
+    if (err.isSimulationError) return false;
+  }
+  return true;
+}
+
+/** Sticky active-endpoint index shared for the lifetime of the module (session). */
+let _activeIndex = 0;
+
+/**
+ * Returns the URL of the endpoint that most recently answered successfully.
+ * Useful for diagnostics and logging.
+ */
+export function getActiveRpcUrl(): string {
+  const urls = getRpcUrls();
+  const idx = Math.min(_activeIndex, urls.length - 1);
+  return urls[idx] ?? urls[0];
+}
+
+/** Resets the sticky endpoint back to the primary. Exposed for tests. */
+export function resetActiveRpcIndex(): void {
+  _activeIndex = 0;
+}
+
+function buildAttemptOrder(urlCount: number): number[] {
+  const order = [_activeIndex];
+  for (let i = 0; i < urlCount; i++) {
+    if (i !== _activeIndex) order.push(i);
+  }
+  return order;
+}
+
+/**
+ * Executes `op` against each RPC endpoint in sticky-failover order.
+ *
+ * - `idempotent: true`  → safe to retry on the next endpoint after a network/5xx error
+ *   (reads: simulateTransaction, getEvents, getLatestLedger, getAccount,
+ *   getTransaction, getLedgerEntries, getHealth, getNetwork).
+ * - `idempotent: false` → `sendTransaction` is NOT retried after the request
+ *   may have reached the first endpoint (prevents double-submit).
+ *
+ * Failover classification matches `createRpc`:
+ * - Network errors, timeouts, HTTP 5xx → try the next endpoint (idempotent only)
+ * - HTTP 4xx, simulation/contract errors → throw immediately
+ */
+export async function withRpcFailover<T>(
+  op: (server: rpc.Server) => Promise<T>,
+  options: { idempotent: boolean } = { idempotent: true }
+): Promise<T> {
+  const urls = getRpcUrls();
+  if (urls.length === 0) {
+    throw new RpcError("No RPC URLs configured");
+  }
+
+  const order = buildAttemptOrder(urls.length);
+  const errors: Array<{ url: string; error: unknown }> = [];
+
+  for (let attempt = 0; attempt < order.length; attempt++) {
+    const i = order[attempt];
+    const url = urls[i];
+    const isLast = attempt === order.length - 1;
+
+    const server = new rpc.Server(url, { allowHttp: url.startsWith("http://") });
+
+    try {
+      const result = await op(server);
+      // Success: make this endpoint sticky.
+      _activeIndex = i;
+      return result;
+    } catch (err: unknown) {
+      // For non-idempotent ops (sendTransaction), never retry — the request
+      // may have already reached the endpoint.
+      if (!options.idempotent) {
+        throw err;
+      }
+
+      // If this is a 4xx or simulation error, it is a real answer — do not failover.
+      if (!isFailoverError(err)) {
+        throw err;
+      }
+
+      errors.push({ url, error: err });
+
+      if (isLast) {
+        const message = `All RPC endpoints failed (${urls.length} total). Last error: ${
+          err instanceof Error ? err.message : String(err)
+        }`;
+        throw new RpcError(message, { url, cause: errors });
+      }
+      // Otherwise, continue to next URL in order.
+    }
+  }
+
+  throw new RpcError("All RPC endpoints failed");
+}
+
+/**
+ * Returns a Proxy-based `rpc.Server` wrapper whose read methods go through
+ * `withRpcFailover`. `sendTransaction` is explicitly excluded from failover to
+ * prevent double-submission.
+ *
+ * Read methods that are proxied through failover:
+ *   simulateTransaction, prepareTransaction, getEvents, getLatestLedger,
+ *   getAccount, getTransaction, getLedgerEntries, getHealth, getNetwork
+ *
+ * Non-idempotent methods proxied WITHOUT retry:
+ *   sendTransaction
+ *
+ * All other properties and methods are forwarded to the primary server as-is.
+ */
+export function getSorobanServer(): rpc.Server {
+  const urls = getRpcUrls();
+  const primaryUrl = urls[0] ?? "https://soroban-testnet.stellar.org";
+  const primary = new rpc.Server(primaryUrl, { allowHttp: primaryUrl.startsWith("http://") });
+
+  // Methods that are safe to retry on a different endpoint.
+  const readMethods = new Set([
+    "simulateTransaction",
+    "prepareTransaction",
+    "getEvents",
+    "getLatestLedger",
+    "getAccount",
+    "getTransaction",
+    "getLedgerEntries",
+    "getHealth",
+    "getNetwork",
+  ]);
+
+  // sendTransaction must NOT be retried — the request may have reached the node.
+  const writeOnlyMethods = new Set(["sendTransaction"]);
+
+  return new Proxy(primary, {
+    get(target, prop) {
+      const method = typeof prop === "string" ? prop : null;
+
+      if (method && readMethods.has(method)) {
+        return (...args: unknown[]) =>
+          withRpcFailover(
+            (server) => (server[prop as keyof rpc.Server] as (...a: unknown[]) => Promise<unknown>)(...args),
+            { idempotent: true }
+          );
+      }
+
+      if (method && writeOnlyMethods.has(method)) {
+        return (...args: unknown[]) =>
+          withRpcFailover(
+            (server) => (server[prop as keyof rpc.Server] as (...a: unknown[]) => Promise<unknown>)(...args),
+            { idempotent: false }
+          );
+      }
+
+      const value = target[prop as keyof rpc.Server];
+      if (typeof value === "function") {
+        return value.bind(target);
+      }
+      return value;
+    },
+  });
 }

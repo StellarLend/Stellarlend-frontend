@@ -134,6 +134,7 @@ export function DocsPage({ data }: DocsPageProps) {
                 <th className="p-3">{t("riskParameters.borrowApy")}</th>
                 <th className="p-3">{t("riskParameters.minBorrow")}</th>
                 <th className="p-3">{t("riskParameters.isolationCeiling")}</th>
+                <th className="p-3">{t("riskParameters.trading")}</th>
                 <th className="p-3">{t("riskParameters.source")}</th>
               </tr>
             </thead>
@@ -149,6 +150,17 @@ export function DocsPage({ data }: DocsPageProps) {
                   <td className="p-3 font-mono">{formatPercentFromBps(m.borrowApyBps)}</td>
                   <td className="p-3 font-mono">{m.minBorrow ?? t("riskParameters.notSet")}</td>
                   <td className="p-3 font-mono">{m.isolationCeiling ?? t("riskParameters.notSet")}</td>
+                  <td className="p-3">
+                    {m.isLive ? (
+                      <span className="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                        {t("riskParameters.onChain")}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full border border-zinc-700/60 bg-zinc-800/40 px-2 py-0.5 font-mono text-[11px] text-zinc-500">
+                        {t("riskParameters.demo")}
+                      </span>
+                    )}
+                  </td>
                   <td className="p-3">
                     <SourceBadge
                       source={m.source}

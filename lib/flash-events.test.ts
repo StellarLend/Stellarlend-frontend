@@ -1,6 +1,15 @@
+// @vitest-environment node
 import { Address, nativeToScVal } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
-import { decodeFlashEvent, deriveFeeBps, summarizeFees, type FlashActivity } from "./flash-events";
+import {
+  FLASH_EVENT_TOPICS,
+  decodeFlashEvent,
+  deriveFeeBps,
+  summarizeFees,
+  topicFilter,
+  type FlashActivity,
+} from "./flash-events";
+import eventFixtures from "./events.fixtures.json";
 
 const account = Address.fromString("GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH");
 const contract = Address.fromString("CC4A6A46O2KQA7KEMOFK3TQ4YRSLCJ4ZP26SQWXIKNF4DTEX3BOL2HF6");
@@ -156,6 +165,65 @@ describe("flash-loan event decoding", () => {
     expect(decodeFlashEvent(unknownSchema)).toBeNull();
     expect(decodeFlashEvent(unknownTopic)).toBeNull();
     expect(decodeFlashEvent(malformed)).toBeNull();
+  });
+
+  it("decodes current FlashLoan base64 fixture reading initiator, receiver, and asset from topics", () => {
+    const decoded = decodeFlashEvent(eventFixtures.flash.current.loan);
+    expect(decoded).toMatchObject({
+      id: "flash-loan-current-1",
+      kind: "loan",
+      initiator: eventFixtures.meta.userA,
+      receiver: eventFixtures.meta.receiver,
+      asset: eventFixtures.meta.asset,
+      amount: BigInt(100_000_000),
+      fee: BigInt(50_000),
+      feeBps: "5",
+      ledger: 100601,
+      txHash: "5".repeat(64),
+      timestamp: new Date(eventFixtures.meta.timestamp * 1000).toISOString(),
+    });
+  });
+
+  it("decodes current FlashRepy base64 fixture reading payer and asset from topics", () => {
+    const decoded = decodeFlashEvent(eventFixtures.flash.current.repayment);
+    expect(decoded).toMatchObject({
+      id: "flash-repy-current-1",
+      kind: "repayment",
+      payer: eventFixtures.meta.receiver,
+      asset: eventFixtures.meta.asset,
+      amount: BigInt(100_050_000),
+      ledger: 100602,
+      txHash: "6".repeat(64),
+      timestamp: new Date(eventFixtures.meta.timestamp * 1000).toISOString(),
+    });
+  });
+
+  it("still decodes legacy FlashLoanEvent and FlashLoanRepaidEvent base64 fixtures", () => {
+    expect(decodeFlashEvent(eventFixtures.flash.legacy.loan)).toMatchObject({
+      id: "flash-loan-legacy-1",
+      kind: "loan",
+      initiator: eventFixtures.meta.userA,
+      receiver: eventFixtures.meta.receiver,
+      asset: eventFixtures.meta.asset,
+      amount: BigInt(100_000_000),
+      fee: BigInt(50_000),
+    });
+    expect(decodeFlashEvent(eventFixtures.flash.legacy.repayment)).toMatchObject({
+      id: "flash-repaid-legacy-1",
+      kind: "repayment",
+      payer: eventFixtures.meta.receiver,
+      asset: eventFixtures.meta.asset,
+      amount: BigInt(100_050_000),
+    });
+  });
+
+  it("builds multi-segment topicFilter for current FlashLoan/FlashRepy and legacy *Event names", () => {
+    expect(topicFilter()).toEqual([
+      [nativeToScVal(FLASH_EVENT_TOPICS.current[0], { type: "symbol" }).toXDR("base64"), "*", "*", "*"],
+      [nativeToScVal(FLASH_EVENT_TOPICS.current[1], { type: "symbol" }).toXDR("base64"), "*", "*"],
+      [nativeToScVal(FLASH_EVENT_TOPICS.legacy[0], { type: "symbol" }).toXDR("base64")],
+      [nativeToScVal(FLASH_EVENT_TOPICS.legacy[1], { type: "symbol" }).toXDR("base64")],
+    ]);
   });
 });
 

@@ -2,6 +2,8 @@
   "nav": {
     "brand": "Stellar",
     "skipToContent": "Saltar al contenido",
+    "mainNavigation": "Navegación principal",
+    "mobileNavigation": "Navegación móvil",
     "menu": "Menú",
     "markets": "Mercados",
     "history": "Historial",
@@ -132,6 +134,8 @@
     "totalSupplied": "Total suministrado",
     "yourPosition": "Tu posición",
     "trade": "Operar",
+    "tradeFallbackTitle": "Operar",
+    "closeTradePanel": "Cerrar panel de operaciones",
     "tradeAriaLabel": "Operar {symbol}",
     "addTrustline": "Añadir línea de confianza",
     "addingTrustline": "Añadiendo línea de confianza...",
@@ -330,6 +334,10 @@
       "notificationsUnsupported": "Las notificaciones del navegador no son compatibles aquí.",
       "notificationsDenied": "Las notificaciones están bloqueadas en la configuración de tu navegador, por lo que las alertas no están disponibles."
     },
+    "healthNotification": {
+      "title": "StellarLend: alerta de factor de salud",
+      "body": "Tu factor de salud es ahora {value} ({level})."
+    },
     "preview": {
       "title": "Impacto proyectado",
       "borrowLimitUsed": "Límite de préstamo usado",
@@ -393,6 +401,9 @@
       "borrowApy": "APY préstamo",
       "minBorrow": "Préstamo mínimo",
       "isolationCeiling": "Techo de aislamiento",
+      "trading": "Trading",
+      "onChain": "en cadena",
+      "demo": "demo",
       "source": "Fuente",
       "uncapped": "Sin límite",
       "notSet": "—",
@@ -463,6 +474,7 @@
   "footer": {
     "notice": "StellarLend funciona en Stellar testnet. No hay fondos reales. No es asesoramiento financiero.",
     "github": "Repositorio de GitHub",
+    "contracts": "Contratos",
     "liveSite": "Sitio en vivo"
   },
   "flashLoans": {
@@ -927,6 +939,15 @@
     "noPositions": "Aporta o toma prestado un activo para ver el desglose de riesgo de tu portafolio.",
     "priceShock": "Choque de precio del colateral",
     "reset": "Restablecer",
+    "summary": {
+      "totalCollateral": "Colateral total",
+      "totalDebt": "Deuda total",
+      "borrowCapacity": "Capacidad de préstamo"
+    },
+    "source": {
+      "chain": "En cadena",
+      "demo": "Demo"
+    },
     "columns": {
       "asset": "Activo",
       "supplied": "Aportado",
@@ -957,6 +978,12 @@
     "closeFactor": "Factor de cierre",
     "incentive": "Incentivo",
     "notLiquidatable": "Esta posición está saludable y no puede ser liquidada.",
+    "gracePeriodCountdown": "Período de gracia: quedan {time}",
+    "gracePeriodBlocked": "La liquidación está deshabilitada hasta que termine el período de gracia.",
+    "oracleStale": "El precio del oráculo está desactualizado. La liquidación está deshabilitada hasta que se publique un precio nuevo.",
+    "oracleMissing": "El precio del oráculo no está disponible. La liquidación está deshabilitada hasta que haya precios disponibles.",
+    "oracleFuture": "La marca de tiempo del precio del oráculo está en el futuro. La liquidación está deshabilitada hasta que la marca de tiempo sea válida.",
+    "oracleOutOfBounds": "El precio del oráculo está fuera de los límites permitidos. La liquidación está deshabilitada hasta que los precios sean válidos.",
     "repayLabel": "Monto a repagar",
     "repayPlaceholder": "0.0000000",
     "maxRepay": "Máximo a repagar",
@@ -1027,6 +1054,7 @@
     }
   },
   "txToasts": {
+    "regionLabel": "Notificaciones de transacciones",
     "pending": "{action} de {symbol} pendiente…",
     "confirmed": "{action} de {symbol} confirmado.",
     "cancelled": "{action} de {symbol} cancelado.",
@@ -1107,6 +1135,9 @@
     "approvedCheck": "Aprobado ✓",
     "approve": "Aprobar",
     "execute": "Ejecutar",
+    "revokeApproval": "Revocar aprobación",
+    "expireProposal": "Expirar propuesta",
+    "executionDelayCountdown": "Ejecutable en el libro {ledger}: quedan {ledgers} libros (aproximadamente {seconds} segundos).",
     "cancel": "Cancelar",
     "confirmActionTitle": "Confirmar {action} Propuesta #{id}",
     "proposer": "Proponente:",
@@ -1165,6 +1196,8 @@
     "quorumApprovals": "Aprobaciones de Quórum",
     "signersApproved": "{count} / {total} firmantes aprobaron",
     "expiry": "Expiración",
+    "executionDelay": "Retraso de ejecución",
+    "executionDelayValue": "{count, plural, =1 {1 libro} other {# libros}}",
     "wallClockEstimate": "Estimación de tiempo real: ",
     "proposalNonce": "Nonce de Propuesta",
     "creationSignerSetHash": "Hash del Conjunto de Firmantes de Creación",
@@ -1172,7 +1205,7 @@
     "currentApprovers": "Aprobadores Actuales ({count})",
     "noApprovalsRegistered": "No hay aprobaciones registradas todavía para esta propuesta.",
     "signerActions": "Acciones de Firmante",
-    "signerActionsDesc": "Los firmantes pueden aprobar, ejecutar (al alcanzar el quórum) o cancelar esta propuesta usando la billetera Freighter conectada.",
+    "signerActionsDesc": "Los firmantes pueden aprobar o revocar su aprobación, ejecutar tras alcanzar el quórum y cualquier bloqueo temporal, cancelar o expirar propuestas después de su libro de vencimiento.",
     "createProposal": "Crear Propuesta",
     "createProposalDesc": "Construye, previsualiza y firma una nueva propuesta de gobernanza multifirma.",
     "actionType": "Tipo de Acción",
@@ -1188,16 +1221,24 @@
       "status": {
         "simulating": "Simulando la transacción y verificando la vinculación al dominio...",
         "approved": "¡Aprobación de la propuesta confirmada en Stellar!",
+        "revoking": "Revocando la aprobación de la propuesta en Soroban...",
+        "revoked": "Aprobación de la propuesta revocada.",
+        "expiring": "Expirando propuesta en Soroban...",
+        "expired": "Propuesta expirada.",
         "executing": "Ejecutando la propuesta en Soroban...",
         "executed": "¡Propuesta ejecutada correctamente!",
         "cancelling": "Cancelando la propuesta en Soroban...",
         "cancelled": "Propuesta cancelada.",
         "batchSubmitting": "Enviando la ejecución atómica por lotes a Soroban...",
-        "batchExecuted": "¡Lote de {count, plural, =1 {1 propuesta} other {# propuestas}} ejecutado atómicamente con éxito!"
+        "batchExecuted": "¡Lote de {count, plural, =1 {1 propuesta} other {# propuestas}} ejecutado atómicamente con éxito!",
+        "batchSkipped": "Se omitieron las propuestas {ids} porque aún no ha transcurrido su retraso de ejecución."
       },
       "titles": {
         "approve": "Aprobar propuesta",
         "execute": "Ejecutar propuesta",
+        "revoke": "Revocar tu aprobación",
+        "expire": "Expirar esta propuesta",
+        "executionDelay": "La propuesta está esperando su retraso de ejecución",
         "cancel": "Cancelar propuesta",
         "quorumRequired": "La propuesta debe alcanzar el quórum antes de ejecutarse",
         "alreadyApproved": "La billetera conectada ya aprobó esta propuesta",

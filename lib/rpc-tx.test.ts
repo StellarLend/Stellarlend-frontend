@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rpc } from "@stellar/stellar-sdk";
-import { getRpcServer, pollTransactionStatus } from "./rpc-tx";
+import { getRpcServer, pollTransactionStatus, classifySendResult } from "./rpc-tx";
 
 describe("lib/rpc-tx", () => {
   afterEach(() => {
@@ -139,5 +139,52 @@ describe("lib/rpc-tx", () => {
     const server = getRpcServer(undefined, "https://rpc.example.org");
     expect(server).toBeInstanceOf(rpc.Server);
     expect(server.serverURL.toString()).toBe("https://rpc.example.org/");
+  });
+});
+
+describe("classifySendResult", () => {
+  function makeResponse(
+    status: "PENDING" | "DUPLICATE" | "TRY_AGAIN_LATER" | "ERROR",
+    hash = "tx-hash",
+    errorResult?: { toXDR: (format: string) => string },
+  ): rpc.Api.SendTransactionResponse {
+    return { status, hash, errorResult } as unknown as rpc.Api.SendTransactionResponse;
+  }
+
+  it("PENDING → submitted with the transaction hash", () => {
+    const result = classifySendResult(makeResponse("PENDING", "abc123"));
+    expect(result).toEqual({ kind: "submitted", hash: "abc123" });
+  });
+
+  it("DUPLICATE → submitted with the same hash so polling can proceed", () => {
+    const result = classifySendResult(makeResponse("DUPLICATE", "dup-hash"));
+    expect(result).toEqual({ kind: "submitted", hash: "dup-hash" });
+  });
+
+  it("TRY_AGAIN_LATER → busy with a user-visible message and no hash", () => {
+    const result = classifySendResult(makeResponse("TRY_AGAIN_LATER"));
+    expect(result.kind).toBe("busy");
+    if (result.kind === "busy") {
+      expect(result.message).toMatch(/busy/i);
+    }
+  });
+
+  it("ERROR with errorResult → error carrying the base-64 XDR", () => {
+    const errorResult = { toXDR: (format: string) => (format === "base64" ? "encoded-error-xdr" : "") };
+    const result = classifySendResult(makeResponse("ERROR", "err-hash", errorResult));
+    expect(result).toEqual({ kind: "error", message: "encoded-error-xdr" });
+  });
+
+  it("ERROR without errorResult → error with a fallback message", () => {
+    const result = classifySendResult(makeResponse("ERROR", "err-hash", undefined));
+    expect(result.kind).toBe("error");
+    if (result.kind === "error") {
+      expect(result.message.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("TRY_AGAIN_LATER does not carry a hash — no polling should occur", () => {
+    const result = classifySendResult(makeResponse("TRY_AGAIN_LATER"));
+    expect(result).not.toHaveProperty("hash");
   });
 });

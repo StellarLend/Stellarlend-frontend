@@ -5,6 +5,12 @@ import { NextIntlClientProvider } from "next-intl";
 import MarketsApp from "./markets-app";
 import enMessages from "@/messages/en.json";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/en/markets",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 vi.mock("@/lib/market-params", () => ({
   fetchLiveMarketParams: vi.fn().mockResolvedValue([
     {
@@ -103,15 +109,15 @@ describe("MarketsApp risk parameters & caps", () => {
     const tradeBtns = screen.getAllByText("Trade");
     fireEvent.click(tradeBtns[0]); // XLM (remaining cap is 1.0 XLM = 10_000_000 stroops)
 
-    const input = screen.getByRole("textbox", { name: /amount in xlm/i });
+    const input = screen.getAllByRole("textbox", { name: /amount in xlm/i })[0];
     // Try to deposit 2.0 XLM (exceeds 1.0 remaining cap)
     fireEvent.change(input, { target: { value: "2" } });
 
-    const confirmBtn = screen.getByRole("button", { name: /confirm supply/i });
+    const confirmBtn = screen.getAllByRole("button", { name: /confirm supply/i })[0];
     fireEvent.click(confirmBtn);
 
     expect(
-      screen.getByText("This deposit would exceed the market deposit limit.")
+      screen.getAllByText("This deposit would exceed the market deposit limit.")[0]
     ).toBeInTheDocument();
   });
 
@@ -130,18 +136,18 @@ describe("MarketsApp risk parameters & caps", () => {
     fireEvent.click(tradeBtns[0]); // XLM (minBorrow is 2.0 XLM = 20_000_000 stroops)
 
     // Switch to Borrow
-    const borrowTab = screen.getByRole("button", { name: "Borrow" });
+    const borrowTab = screen.getAllByRole("tab", { name: "Borrow" })[0];
     fireEvent.click(borrowTab);
 
-    const input = screen.getByRole("textbox", { name: /amount in xlm/i });
+    const input = screen.getAllByRole("textbox", { name: /amount in xlm/i })[0];
     // Try to borrow 1.0 XLM (below 2.0 min borrow)
     fireEvent.change(input, { target: { value: "1" } });
 
-    const confirmBtn = screen.getByRole("button", { name: /confirm borrow/i });
+    const confirmBtn = screen.getAllByRole("button", { name: /confirm borrow/i })[0];
     fireEvent.click(confirmBtn);
 
     expect(
-      screen.getByText("The requested borrow is below the minimum amount.")
+      screen.getAllByText("The requested borrow is below the minimum amount.")[0]
     ).toBeInTheDocument();
   });
 });

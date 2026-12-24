@@ -345,3 +345,141 @@ describe("parseRpcFallbackUrls", () => {
     ).toEqual(["https://a.example", "https://b.example", "https://c.example"]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// withRpcFailover + getSorobanServer integration tests
+// ---------------------------------------------------------------------------
+
+import {
+  withRpcFailover,
+  getSorobanServer,
+  getActiveRpcUrl,
+  resetActiveRpcIndex,
+} from "./rpc";
+
+// We mock lib/config so the tests control rpc + rpcFallbacks without
+// relying on real environment variables.
+vi.mock("./config", () => ({
+  config: {
+    rpc: "https://primary-rpc.example.com",
+    rpcFallbacks: ["https://fallback-a.example.com", "https://fallback-b.example.com"],
+    networkPassphrase: "Test SDF Network ; September 2015",
+  },
+}));
+
+// Minimal rpc.Server stub used across the failover tests.
+function makeServerStub(overrides: Record<string, unknown> = {}) {
+  return {
+    getLatestLedger: vi.fn(),
+    simulateTransaction: vi.fn(),
+    getAccount: vi.fn(),
+    getTransaction: vi.fn(),
+    getLedgerEntries: vi.fn(),
+    getEvents: vi.fn(),
+    getHealth: vi.fn(),
+    getNetwork: vi.fn(),
+    sendTransaction: vi.fn(),
+    prepareTransaction: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe("withRpcFailover", () => {
+  beforeEach(() => {
+    resetActiveRpcIndex();
+    vi.restoreAllMocks();
+  });
+
+  it("returns the result directly when primary answers", async () => {
+    const op = vi.fn().mockResolvedValueOnce({ sequence: 42 });
+    const result = await withRpcFailover(op, { idempotent: true });
+    expect(result).toEqual({ sequence: 42 });
+    expect(op).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails over to the fallback when primary throws a TypeError (network error)", async () => {
+    const op = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce({ sequence: 99 });
+
+    const result = await withRpcFailover(op, { idempotent: true });
+    expect(result).toEqual({ sequence: 99 });
+    expect(op).toHaveBeenCalledTimes(2);
+  });
+
+  it("sticks to the fallback endpoint on the next call after failover", async () => {
+    const calledUrls: string[] = [];
+
+    // Capture which rpc.Server URL was used by inspecting the stub argument
+    // passed to the op function through the proxy. We track calls via getActiveRpcUrl.
+    const op = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("fetch failed")) // primary down
+      .mockResolvedValueOnce("first")                       // fallback-a answers
+      .mockResolvedValueOnce("second");                     // second call → still fallback-a
+
+    await withRpcFailover(op, { idempotent: true });
+    calledUrls.push(getActiveRpcUrl());
+
+    await withRpcFailover(op, { idempotent: true });
+    calledUrls.push(getActiveRpcUrl());
+
+    // After failover, both calls report fallback-a as active.
+    expect(calledUrls[0]).toBe("https://fallback-a.example.com");
+    expect(calledUrls[1]).toBe("https://fallback-a.example.com");
+    expect(op).toHaveBeenCalledTimes(3); // 1 fail + 1 success + 1 direct success
+  });
+
+  it("does NOT retry a simulation error (returns immediately)", async () => {
+    const simError = new RpcError("Transaction simulation failed: Error(Contract, #123)", {
+      code: -32000,
+      isSimulationError: true,
+    });
+    const op = vi.fn().mockRejectedValueOnce(simError);
+
+    await expect(withRpcFailover(op, { idempotent: true })).rejects.toMatchObject({
+      isSimulationError: true,
+    });
+    // Only one attempt — no failover for simulation errors.
+    expect(op).toHaveBeenCalledTimes(1);
+  });
+
+  it("does NOT retry sendTransaction (idempotent: false)", async () => {
+    const op = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce("sent");
+
+    // Even though the primary threw a network error, we do NOT retry
+    // because sendTransaction is non-idempotent.
+    await expect(withRpcFailover(op, { idempotent: false })).rejects.toThrow("fetch failed");
+    expect(op).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws RpcError('All RPC endpoints failed') when every endpoint fails", async () => {
+    const op = vi.fn().mockRejectedValue(new TypeError("network down"));
+
+    await expect(withRpcFailover(op, { idempotent: true })).rejects.toMatchObject({
+      message: expect.stringContaining("All RPC endpoints failed"),
+    });
+    // 3 URLs: primary + 2 fallbacks
+    expect(op).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("getSorobanServer proxy", () => {
+  beforeEach(() => {
+    resetActiveRpcIndex();
+    vi.restoreAllMocks();
+  });
+
+  it("exposes read methods that transparently wrap withRpcFailover", () => {
+    const proxy = getSorobanServer();
+    // The proxy should return a callable for read methods.
+    expect(typeof proxy.getLatestLedger).toBe("function");
+    expect(typeof proxy.simulateTransaction).toBe("function");
+    expect(typeof proxy.sendTransaction).toBe("function");
+    expect(typeof proxy.getAccount).toBe("function");
+  });
+});

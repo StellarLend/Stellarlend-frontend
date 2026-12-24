@@ -1,20 +1,16 @@
 import {
-  Account,
-  Contract,
-  TransactionBuilder,
   rpc,
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { simulateRead } from "@/lib/soroban-read";
+import { getSorobanServer } from "@/lib/rpc";
 
 export const BPS_DENOM = 10_000n;
 export const DEFAULT_APR_BPS = 500n;
 export const I128_MAX = (1n << 127n) - 1n;
 export const UTILIZATION_HISTORY_CAPACITY = 256;
-
-const SIMULATION_SOURCE =
-  "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
 
 /**
  * Configuration parameters for the two-slope kink interest-rate model with
@@ -451,28 +447,18 @@ async function simulateContractRead(
       "Set NEXT_PUBLIC_LENDING_CONTRACT_ID to read rate model data."
     );
   }
-  const server = new rpc.Server(rpcUrl);
+  // Use failover-aware server for all RPC reads.
+  const server = getSorobanServer();
   const networkPassphrase =
     config.networkPassphrase || (await server.getNetwork()).passphrase;
-  const transaction = new TransactionBuilder(
-    new Account(SIMULATION_SOURCE, "0"),
-    {
-      fee: "100",
-      networkPassphrase,
-    }
-  )
-    .addOperation(new Contract(contractId).call(method))
-    .setTimeout(30)
-    .build();
-
-  const result = await server.simulateTransaction(transaction);
-  if (rpc.Api.isSimulationError(result)) {
-    throw new Error(`Could not read ${method}: ${result.error}`);
-  }
-  if (!result.result) {
-    throw new Error(`Could not read ${method}: the RPC returned no result.`);
-  }
-  return result.result.retval;
+  const { scVal } = await simulateRead({
+    contractId,
+    method,
+    rpcUrl,
+    passphrase: networkPassphrase,
+    rpcServer: server,
+  });
+  return scVal;
 }
 
 /**

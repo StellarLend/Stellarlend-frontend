@@ -6,6 +6,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { getSorobanServer } from "@/lib/rpc";
 import { formatRelativeTimeFromNow, formatTokenAmount } from "./format";
 import { STROOP_SCALE } from "./units";
 
@@ -18,6 +19,28 @@ export const DEFAULT_RETENTION_LEDGERS = 120_000;
 export const TOKEN_SCALE = STROOP_SCALE;
 
 export type LendingEventKind = "deposit" | "withdraw" | "borrow" | "repay";
+
+export const LENDING_EVENT_TOPICS = {
+  current: ["Deposit", "Withdraw", "Borrow", "Repay"] as const,
+  legacy: ["DepositEvent", "WithdrawEvent", "BorrowEvent", "RepayEvent"] as const,
+} as const;
+
+const LENDING_TOPIC_TO_KIND: Record<string, LendingEventKind> = {
+  ...Object.fromEntries(
+    LENDING_EVENT_TOPICS.current.map((name) => [
+      name.toLowerCase(),
+      name.toLowerCase() as LendingEventKind,
+    ])
+  ),
+  ...Object.fromEntries(
+    LENDING_EVENT_TOPICS.legacy.map((name) => [
+      name.toLowerCase(),
+      name.replace(/Event$/, "").toLowerCase() as LendingEventKind,
+    ])
+  ),
+};
+
+const MAX_TOPICS_PER_FILTER = 5;
 
 export type LendingEvent = {
   id: string;
@@ -133,12 +156,8 @@ export function decodeLendingEvent(
 
     if (typeof rawEventName !== "string") return null;
 
-    let kind: LendingEventKind | null = null;
-    const lower = rawEventName.toLowerCase();
-    if (lower === "depositevent" || lower === "deposit") kind = "deposit";
-    else if (lower === "withdrawevent" || lower === "withdraw") kind = "withdraw";
-    else if (lower === "borrowevent" || lower === "borrow") kind = "borrow";
-    else if (lower === "repayevent" || lower === "repay") kind = "repay";
+    const kind: LendingEventKind | null =
+      LENDING_TOPIC_TO_KIND[rawEventName.toLowerCase()] ?? null;
 
     if (!kind) return null;
 
@@ -163,7 +182,19 @@ export function decodeLendingEvent(
       }
     }
 
-    const user = extractUserAddress(data.user);
+    let topicUser: string | null = null;
+    if (event.topic?.[1]) {
+      try {
+        const topicUserScVal = parseScVal(event.topic[1]);
+        if (topicUserScVal) {
+          topicUser = extractUserAddress(scValToNative(topicUserScVal));
+        }
+      } catch {
+        topicUser = null;
+      }
+    }
+
+    const user = topicUser ?? extractUserAddress(data.user);
     if (!user) return null;
 
     if (targetUser) {
@@ -208,13 +239,25 @@ export function decodeLendingEvent(
   }
 }
 
-export function topicFilters(): string[][] {
-  return [[
-    "AAAADwAAAAxEZXBvc2l0RXZlbnQ=", // ScVal.scvSymbol("DepositEvent")
-    "AAAADwAAAA1XaXRoZHJhd0V2ZW50AAAA", // ScVal.scvSymbol("WithdrawEvent")
-    "AAAADwAAAAtCb3Jyb3dFdmVudAA=", // ScVal.scvSymbol("BorrowEvent")
-    "AAAADwAAAApSZXBheUV2ZW50AAA=", // ScVal.scvSymbol("RepayEvent")
-  ]];
+function symbolTopicXdr(name: string): string {
+  return nativeToScVal(name, { type: "symbol" }).toXDR("base64");
+}
+
+export function topicFilters(user?: string): string[][] {
+  const canonicalUser = user ? canonicalAddress(user) : null;
+  const userSegment = canonicalUser
+    ? Address.fromString(canonicalUser).toScVal().toXDR("base64")
+    : "*";
+
+  const currentFilters = LENDING_EVENT_TOPICS.current.map((name) => [
+    symbolTopicXdr(name),
+    userSegment,
+  ]);
+  const legacyFilters = LENDING_EVENT_TOPICS.legacy.map((name) => [
+    symbolTopicXdr(name),
+  ]);
+
+  return [...currentFilters, ...legacyFilters];
 }
 
 export function getTxExplorerUrl(txHash: string): string {
@@ -250,12 +293,17 @@ export async function getLendingEvents({
     throw new Error("Lending contract ID is not configured.");
   }
 
-  const server = new rpc.Server(rpcUrl);
-  const filters = [{
+  const server = getSorobanServer();
+  const allTopics = topicFilters(user);
+  const topicChunks: string[][][] = [];
+  for (let i = 0; i < allTopics.length; i += MAX_TOPICS_PER_FILTER) {
+    topicChunks.push(allTopics.slice(i, i + MAX_TOPICS_PER_FILTER));
+  }
+  const filters = topicChunks.map((topics) => ({
     type: "contract" as const,
     contractIds: [contractId],
-    topics: topicFilters(),
-  }];
+    topics,
+  }));
 
   let oldestLedger: number | undefined;
   let latestLedger: number | undefined;

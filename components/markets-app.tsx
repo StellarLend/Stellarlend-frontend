@@ -129,15 +129,27 @@ function MarketsAppInner() {
     if (onChainMode && position) {
       for (const m of activeMarkets) {
         if (m.live) {
-          map[m.symbol] = {
-            supplied: position.collateral,
-            borrowed: position.debt,
-          };
+          if (m.asset === "native") {
+            // Native XLM: use the aggregate position from the lending contract.
+            map[m.symbol] = {
+              supplied: position.collateral,
+              borrowed: position.debt,
+            };
+          } else {
+            // Non-native markets: use per-asset positions when available.
+            const ap = assetPositions[m.symbol];
+            if (ap) {
+              map[m.symbol] = {
+                supplied: ap.collateral,
+                borrowed: ap.debt,
+              };
+            }
+          }
         }
       }
     }
     return map;
-  }, [ledger, onChainMode, position, activeMarkets]);
+  }, [ledger, onChainMode, position, assetPositions, activeMarkets]);
 
   const visibleMarkets = useMemo(
     () => {
@@ -216,7 +228,11 @@ function MarketsAppInner() {
         locale={locale}
       />
 
-      <PortfolioRisk ledger={marketPositions as Ledger} markets={activeMarkets} />
+      <PortfolioRisk
+        ledger={marketPositions as Ledger}
+        markets={activeMarkets}
+        address={address}
+      />
 
       <MarketsControls
         searchInput={searchInput}

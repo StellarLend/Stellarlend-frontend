@@ -1,5 +1,55 @@
 import { rpc } from "@stellar/stellar-sdk";
 import { config } from "./config";
+import { getSorobanServer } from "./rpc";
+
+/**
+ * Discriminated union returned by classifySendResult.
+ *
+ * - `submitted`: the RPC accepted or already knows the transaction; `hash` is
+ *   safe to pass to pollTransactionStatus.
+ * - `busy`: the RPC was not able to queue the transaction (TRY_AGAIN_LATER).
+ *   The caller should surface a user-visible message and NOT poll.
+ * - `error`: a hard on-chain rejection (ERROR status). `message` contains the
+ *   base-64-encoded errorResult XDR, suitable for decodeContractError.
+ */
+export type SendResult =
+  | { kind: "submitted"; hash: string }
+  | { kind: "busy"; message: string }
+  | { kind: "error"; message: string };
+
+/**
+ * Classifies the immediate response from rpc.Server.sendTransaction so that
+ * callers never need to repeat the same status-dispatch logic.
+ *
+ * | status          | meaning                                               |
+ * |-----------------|-------------------------------------------------------|
+ * | PENDING         | Accepted — poll with the returned hash.               |
+ * | DUPLICATE       | Already in the mempool — safe to poll the same hash.  |
+ * | TRY_AGAIN_LATER | RPC back-pressure — do NOT poll; return a busy error. |
+ * | ERROR           | Hard rejection — decode errorResult and fail.         |
+ */
+export function classifySendResult(
+  res: rpc.Api.SendTransactionResponse,
+): SendResult {
+  switch (res.status) {
+    case "PENDING":
+    case "DUPLICATE":
+      return { kind: "submitted", hash: res.hash };
+    case "TRY_AGAIN_LATER":
+      return {
+        kind: "busy",
+        message: "The network is busy — please try again in a moment.",
+      };
+    case "ERROR":
+    default:
+      return {
+        kind: "error",
+        message:
+          res.errorResult?.toXDR("base64") ??
+          "The RPC node rejected the transaction.",
+      };
+  }
+}
 
 export interface PollTransactionStatusOptions {
   server: rpc.Server;
@@ -10,7 +60,8 @@ export interface PollTransactionStatusOptions {
 }
 
 export function getRpcServer(custom?: rpc.Server, rpcUrl?: string): rpc.Server {
-  return custom || new rpc.Server(rpcUrl || config.rpc);
+  if (custom) return custom;
+  return getSorobanServer();
 }
 
 function abortError(signal: AbortSignal): Error {

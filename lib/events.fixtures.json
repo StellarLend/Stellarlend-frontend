@@ -1,0 +1,174 @@
+{
+  "meta": {
+    "userA": "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH",
+    "receiver": "CC4A6A46O2KQA7KEMOFK3TQ4YRSLCJ4ZP26SQWXIKNF4DTEX3BOL2HF6",
+    "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "timestamp": 1700000000,
+    "ledgerClosedAt": "2023-11-14T22:13:20Z"
+  },
+  "lending": {
+    "current": {
+      "deposit": {
+        "id": "deposit-current-1",
+        "ledger": 100501,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "1111111111111111111111111111111111111111111111111111111111111111",
+        "topic": [
+          "AAAADwAAAAdEZXBvc2l0AA==",
+          "AAAAEgAAAAAAAAAAO2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik="
+        ],
+        "value": "AAAAEQAAAAEAAAAEAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAtuZXdfYmFsYW5jZQAAAAAKAAAAAAAAAAAAAAAACPDRgAAAAA8AAAAOc2NoZW1hX3ZlcnNpb24AAAAAAAMAAAABAAAADwAAAAl0aW1lc3RhbXAAAAAAAAAFAAAAAGVT8QA="
+      },
+      "withdraw": {
+        "id": "withdraw-current-1",
+        "ledger": 100502,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "2222222222222222222222222222222222222222222222222222222222222222",
+        "topic": [
+          "AAAADwAAAAhXaXRoZHJhdw==",
+          "AAAAEgAAAAAAAAAAO2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik="
+        ],
+        "value": "AAAAEQAAAAEAAAAEAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAABMS0AAAAADwAAAAtuZXdfYmFsYW5jZQAAAAAKAAAAAAAAAAAAAAAAB7+kgAAAAA8AAAAOc2NoZW1hX3ZlcnNpb24AAAAAAAMAAAABAAAADwAAAAl0aW1lc3RhbXAAAAAAAAAFAAAAAGVT8QA="
+      },
+      "borrow": {
+        "id": "borrow-current-1",
+        "ledger": 100503,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "3333333333333333333333333333333333333333333333333333333333333333",
+        "topic": [
+          "AAAADwAAAAZCb3Jyb3cAAA==",
+          "AAAAEgAAAAAAAAAAO2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik="
+        ],
+        "value": "AAAAEQAAAAEAAAAEAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAExLQAAAAADwAAAAhuZXdfZGVidAAAAAoAAAAAAAAAAAAAAAAExLQAAAAADwAAAA5zY2hlbWFfdmVyc2lvbgAAAAAAAwAAAAEAAAAPAAAACXRpbWVzdGFtcAAAAAAAAAUAAAAAZVPxAA=="
+      },
+      "repay": {
+        "id": "repay-current-1",
+        "ledger": 100504,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "4444444444444444444444444444444444444444444444444444444444444444",
+        "topic": [
+          "AAAADwAAAAVSZXBheQAAAA==",
+          "AAAAEgAAAAAAAAAAO2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik="
+        ],
+        "value": "AAAAEQAAAAEAAAAEAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAABycOAAAAADwAAAAhuZXdfZGVidAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAA5zY2hlbWFfdmVyc2lvbgAAAAAAAwAAAAEAAAAPAAAACXRpbWVzdGFtcAAAAAAAAAUAAAAAZVPxAA=="
+      }
+    },
+    "legacy": {
+      "deposit": {
+        "id": "deposit-legacy-1",
+        "ledger": 100401,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "topic": [
+          "AAAADwAAAAxEZXBvc2l0RXZlbnQ="
+        ],
+        "value": "AAAAEQAAAAEAAAAFAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAtuZXdfYmFsYW5jZQAAAAAKAAAAAAAAAAAAAAAACPDRgAAAAA8AAAAOc2NoZW1hX3ZlcnNpb24AAAAAAAMAAAABAAAADwAAAAl0aW1lc3RhbXAAAAAAAAAFAAAAAGVT8QAAAAAPAAAABHVzZXIAAAASAAAAAAAAAAA7aie8zrakLWKjqNAqbw1zZTIVdx3iQ6Y6wEihi1naKQ=="
+      },
+      "withdraw": {
+        "id": "withdraw-legacy-1",
+        "ledger": 100402,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "topic": [
+          "AAAADwAAAA1XaXRoZHJhd0V2ZW50AAAA"
+        ],
+        "value": "AAAAEQAAAAEAAAAFAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAABMS0AAAAADwAAAAtuZXdfYmFsYW5jZQAAAAAKAAAAAAAAAAAAAAAAB7+kgAAAAA8AAAAOc2NoZW1hX3ZlcnNpb24AAAAAAAMAAAABAAAADwAAAAl0aW1lc3RhbXAAAAAAAAAFAAAAAGVT8QAAAAAPAAAABHVzZXIAAAASAAAAAAAAAAA7aie8zrakLWKjqNAqbw1zZTIVdx3iQ6Y6wEihi1naKQ=="
+      },
+      "borrow": {
+        "id": "borrow-legacy-1",
+        "ledger": 100403,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "topic": [
+          "AAAADwAAAAtCb3Jyb3dFdmVudAA="
+        ],
+        "value": "AAAAEQAAAAEAAAAFAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAExLQAAAAADwAAAAhuZXdfZGVidAAAAAoAAAAAAAAAAAAAAAAExLQAAAAADwAAAA5zY2hlbWFfdmVyc2lvbgAAAAAAAwAAAAEAAAAPAAAACXRpbWVzdGFtcAAAAAAAAAUAAAAAZVPxAAAAAA8AAAAEdXNlcgAAABIAAAAAAAAAADtqJ7zOtqQtYqOo0CpvDXNlMhV3HeJDpjrASKGLWdop"
+      },
+      "repay": {
+        "id": "repay-legacy-1",
+        "ledger": 100404,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "topic": [
+          "AAAADwAAAApSZXBheUV2ZW50AAA="
+        ],
+        "value": "AAAAEQAAAAEAAAAFAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAABycOAAAAADwAAAAhuZXdfZGVidAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAA5zY2hlbWFfdmVyc2lvbgAAAAAAAwAAAAEAAAAPAAAACXRpbWVzdGFtcAAAAAAAAAUAAAAAZVPxAAAAAA8AAAAEdXNlcgAAABIAAAAAAAAAADtqJ7zOtqQtYqOo0CpvDXNlMhV3HeJDpjrASKGLWdop"
+      }
+    }
+  },
+  "flash": {
+    "current": {
+      "loan": {
+        "id": "flash-loan-current-1",
+        "ledger": 100601,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "5555555555555555555555555555555555555555555555555555555555555555",
+        "topic": [
+          "AAAADwAAAAlGbGFzaExvYW4AAAA=",
+          "AAAAEgAAAAAAAAAAO2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik=",
+          "AAAAEgAAAAG4DwOedpUAfURjiq3OHMRksSeZfr0oWuhTS8HMl9hcvQ==",
+          "AAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQ=="
+        ],
+        "value": "AAAAEQAAAAEAAAAEAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAF9eEAAAAADwAAAANmZWUAAAAACgAAAAAAAAAAAAAAAAAAw1AAAAAPAAAADnNjaGVtYV92ZXJzaW9uAAAAAAADAAAAAQAAAA8AAAAJdGltZXN0YW1wAAAAAAAABQAAAABlU/EA"
+      },
+      "repayment": {
+        "id": "flash-repy-current-1",
+        "ledger": 100602,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "6666666666666666666666666666666666666666666666666666666666666666",
+        "topic": [
+          "AAAADwAAAAlGbGFzaFJlcHkAAAA=",
+          "AAAAEgAAAAG4DwOedpUAfURjiq3OHMRksSeZfr0oWuhTS8HMl9hcvQ==",
+          "AAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQ=="
+        ],
+        "value": "AAAAEQAAAAEAAAADAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAF9qRQAAAADwAAAA5zY2hlbWFfdmVyc2lvbgAAAAAAAwAAAAEAAAAPAAAACXRpbWVzdGFtcAAAAAAAAAUAAAAAZVPxAA=="
+      }
+    },
+    "legacy": {
+      "loan": {
+        "id": "flash-loan-legacy-1",
+        "ledger": 100551,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "topic": [
+          "AAAADwAAAA5GbGFzaExvYW5FdmVudAAA"
+        ],
+        "value": "AAAAEQAAAAEAAAAHAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAF9eEAAAAADwAAAAVhc3NldAAAAAAAABIAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAAPAAAAA2ZlZQAAAAAKAAAAAAAAAAAAAAAAAADDUAAAAA8AAAAJaW5pdGlhdG9yAAAAAAAAEgAAAAAAAAAAO2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ikAAAAPAAAACHJlY2VpdmVyAAAAEgAAAAG4DwOedpUAfURjiq3OHMRksSeZfr0oWuhTS8HMl9hcvQAAAA8AAAAOc2NoZW1hX3ZlcnNpb24AAAAAAAMAAAABAAAADwAAAAl0aW1lc3RhbXAAAAAAAAAFAAAAAGVT8QA="
+      },
+      "repayment": {
+        "id": "flash-repaid-legacy-1",
+        "ledger": 100552,
+        "transactionIndex": 2,
+        "operationIndex": 1,
+        "ledgerClosedAt": "2023-11-14T22:13:20Z",
+        "txHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "topic": [
+          "AAAADwAAABRGbGFzaExvYW5SZXBhaWRFdmVudA=="
+        ],
+        "value": "AAAAEQAAAAEAAAAFAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAF9qRQAAAADwAAAAVhc3NldAAAAAAAABIAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAAPAAAABXBheWVyAAAAAAAAEgAAAAG4DwOedpUAfURjiq3OHMRksSeZfr0oWuhTS8HMl9hcvQAAAA8AAAAOc2NoZW1hX3ZlcnNpb24AAAAAAAMAAAABAAAADwAAAAl0aW1lc3RhbXAAAAAAAAAFAAAAAGVT8QA="
+      }
+    }
+  }
+}

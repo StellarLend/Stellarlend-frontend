@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { ContractNotConfiguredError, UpstreamRpcError } from "./errors";
+import { SimulationError } from "@/lib/soroban-read";
 import {
   errorResponse,
   etagFor,
@@ -70,6 +71,20 @@ describe("mapApiError", () => {
         code: "UPSTREAM_RPC_ERROR",
         message: "Failed to read from Soroban RPC",
       },
+    });
+
+    it("maps SimulationError to the same classified upstream RPC response", async () => {
+      const response = mapApiError(
+        new SimulationError("CCONTRACT", "get_position", "RPC unavailable"),
+      );
+
+      expect(response.status).toBe(502);
+      await expect(response.json()).resolves.toEqual({
+        error: {
+          code: "UPSTREAM_RPC_ERROR",
+          message: "Failed to read from Soroban RPC",
+        },
+      });
     });
   });
 

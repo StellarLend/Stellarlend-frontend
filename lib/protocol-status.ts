@@ -10,17 +10,16 @@
  */
 
 import {
-  Account,
   Address,
-  Contract,
   StrKey,
-  TransactionBuilder,
   nativeToScVal,
   rpc,
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { simulateRead } from "@/lib/soroban-read";
+import { getSorobanServer } from "@/lib/rpc";
 
 // ---------------------------------------------------------------------------
 // Types — mirror the contract enums
@@ -142,11 +141,8 @@ export function decodeEmergencyStateFromStorage(
 // RPC helpers
 // ---------------------------------------------------------------------------
 
-const SIMULATION_SOURCE =
-  "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
-
 function makeServer(): rpc.Server {
-  return new rpc.Server(config.rpc);
+  return getSorobanServer();
 }
 
 async function readPauseFlag(
@@ -154,27 +150,15 @@ async function readPauseFlag(
   passphrase: string,
   pauseType: PauseType
 ): Promise<boolean> {
-  const tx = new TransactionBuilder(
-    new Account(SIMULATION_SOURCE, "0"),
-    { fee: "100", networkPassphrase: passphrase }
-  )
-    .addOperation(
-      new Contract(config.lendingId).call(
-        "get_pause_state",
-        nativeToScVal([pauseType], { type: ["symbol"] })
-      )
-    )
-    .setTimeout(30)
-    .build();
-
-  const result = await server.simulateTransaction(tx);
-
-  // Treat simulation errors as "not paused" — expired or unknown pause types
-  // return false which is the safe default (no false positives blocking users).
-  if (rpc.Api.isSimulationError(result)) return false;
-  if (!result.result) return false;
-  const val = scValToNative(result.result.retval);
-  return val === true;
+  const { native } = await simulateRead({
+    contractId: config.lendingId,
+    method: "get_pause_state",
+    args: [nativeToScVal([pauseType], { type: ["symbol"] })],
+    rpcServer: server,
+    rpcUrl: config.rpc,
+    passphrase,
+  });
+  return native === true;
 }
 
 async function readEmergencyStateFromRpc(

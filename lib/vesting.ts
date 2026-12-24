@@ -4,11 +4,11 @@ import {
   TransactionBuilder,
   nativeToScVal,
   rpc,
-  scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
 import { config, getExpectedNetworkPassphrase } from "./config";
 import { getRpcServer, pollTransactionStatus } from "./rpc-tx";
+import { simulateRead as simulateSorobanRead } from "./soroban-read";
 
 export interface VestingMilestone {
   timestamp: bigint;
@@ -59,8 +59,6 @@ export interface ClaimResult {
   hash: string;
   status: rpc.Api.GetTransactionStatus;
 }
-
-const ZERO_SOURCE = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 function toBigInt(value: unknown): bigint {
   if (typeof value === "bigint") return value;
@@ -201,24 +199,14 @@ async function simulateRead(
   method: string,
   args: xdr.ScVal[] = [],
 ): Promise<unknown> {
-  const account = await server.getAccount(ZERO_SOURCE);
-  const contract = new Contract(contractId);
-  const tx = new TransactionBuilder(account, {
-    fee: "100",
-    networkPassphrase,
-  })
-    .addOperation(contract.call(method, ...args))
-    .setTimeout(30)
-    .build();
-
-  const sim = await server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) {
-    throw new Error(sim.error || `Simulation failed for ${method}`);
-  }
-  if (!sim.result?.retval) {
-    return null;
-  }
-  return scValToNative(sim.result.retval);
+  const { native } = await simulateSorobanRead({
+    contractId,
+    method,
+    args,
+    rpcServer: server,
+    passphrase: networkPassphrase,
+  });
+  return native;
 }
 
 export async function readVestingState(

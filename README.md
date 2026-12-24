@@ -13,46 +13,56 @@ StellarLend is an over-collateralised lending market on Stellar (Soroban). This 
 - `/flash-loans`: recent on-chain flash-loan and repayment events, fee observations, utilization limit, and pause state
 - `/amm`: add/remove AMM liquidity with exact integer previews and Freighter signing
 - `/multisig`: multisig governance explorer with signer-gated proposal creation (decoded `ScVal` preview), approval, execution, and cancellation
+- `/liquidate`: liquidation interface for undercollateralised positions
+- `/governance`: on-chain governance proposals and voting
 - Freighter wallet connect with graceful no-wallet demo mode; testnet XLM balance via Horizon
 - `/docs`: user docs, risk parameters, deployed contract list, env vars
 
 ## Architecture
 Next.js 16 (`^16.4.2`, App Router, React 19, Tailwind 4) with `next-intl` locale routing. English is the default and uses unprefixed URLs; Spanish routes use the `/es` prefix. Wallet signing uses `@stellar/freighter-api`, balances come from Horizon, and contract IDs are configured with `NEXT_PUBLIC_*` environment variables. With a wallet on testnet and `NEXT_PUBLIC_LENDING_CONTRACT_ID` set, the XLM market reads positions and submits deposit / borrow / withdraw / repay transactions to the deployed lending contract. Without a wallet (or before the contract is configured) the app falls back to a clearly labelled browser-local demo ledger. Contracts live in [StellarLend/stellarlend-contracts](https://github.com/StellarLend/stellarlend-contracts).
 
+Routes are served under `/` (English, default, no prefix) and `/es` (Spanish).
+
 ```
 app/
-  [locale]/
-    admin/emergency/page.tsx
-    amm/page.tsx
-    docs/page.tsx
-    flash-loans/page.tsx
-    history/page.tsx
-    markets/page.tsx
-    multisig/page.tsx
-    multisig/[id]/page.tsx
-    page.tsx
-  admin/emergency/page.tsx  /admin/emergency
-  amm/page.tsx              /amm
-  docs/page.tsx             /docs
-  flash-loans/page.tsx      /flash-loans
-  governance/page.tsx       /governance
-  history/page.tsx          /history
-  markets/page.tsx          /markets
-  multisig/page.tsx         /multisig
-  multisig/[id]/page.tsx    /multisig/[id]
-  api/v1/health/route.ts               /api/v1/health
-  api/v1/openapi.json/route.ts         /api/v1/openapi.json
-  api/v1/positions/[address]/route.ts  /api/v1/positions/[address]
-  api/v1/protocol/route.ts             /api/v1/protocol
+  [locale]/               # served as / (en) and /es (es)
+    admin/emergency/        → /admin/emergency
+    amm/                    → /amm
+    bridge/                 → /bridge
+    docs/                   → /docs
+    flash-loans/            → /flash-loans
+    governance/             → /governance
+    history/                → /history
+    liquidate/              → /liquidate
+    markets/                → /markets
+    multisig/               → /multisig
+    multisig/[id]/          → /multisig/[id]
+    vesting/                → /vesting
+    page.tsx                → /  (landing)
+    layout.tsx
+    error.tsx
+  api/v1/
+    client-errors/route.ts           POST /api/v1/client-errors
+    health/route.ts                  GET  /api/v1/health
+    markets/route.ts                 GET  /api/v1/markets
+    openapi.json/route.ts            GET  /api/v1/openapi.json
+    positions/[address]/route.ts     GET  /api/v1/positions/[address]
+    protocol/route.ts                GET  /api/v1/protocol
+  layout.tsx
+  globals.css
+  manifest.ts
+  robots.ts
+  sitemap.ts
 components/                  wallet provider, markets app
 lib/                         config (env), market data
 i18n/                        next-intl routing and request config
 messages/                    en and es translations
 ```
 
-## Public Read API
+## Public API
 Read-only, rate-limited JSON endpoints backed by in-memory single-flight TTL caches:
 
+- `POST /api/v1/client-errors` — receives a client-side error report from the browser. Body must be valid JSON (max **8 KB**; `413` if exceeded) and same-origin (`403` otherwise). Rate-limited (120 req/burst, 2/s per IP). Fields: `name` (required), `message`, `stack`, `context` (object, max 20 keys), `timestamp`. Stellar addresses and secrets are redacted server-side before the report is logged. Returns `{ received: true }` on success.
 - `GET /api/v1/health` — liveness and readiness (`{ status, version, checks: { config, rpc } }`). Shallow mode never performs network I/O and returns `200` with `Cache-Control: no-store`; `?deep=1` additionally probes Soroban RPC `getLatestLedger` with a ~2s timeout, returning `200` with `checks.rpc.latestLedger` or `503` with `checks.rpc.ok: false` and the error class. Deep mode is rate-limited; shallow mode is not. `version` reports the `package.json` version, overridden by `VERCEL_GIT_COMMIT_SHA` when present.
 - `GET /api/v1/protocol` — protocol-wide supply, borrow, utilization, and ledger
 - `GET /api/v1/positions/[address]` — per-address collateral, debt, and health factor
@@ -97,6 +107,7 @@ npm run build
 |---|---|
 | `npm run dev` | Start the Next.js development server. |
 | `npm run build` | Create the production build. |
+| `npm run analyze` | Build with webpack and write bundle reports to `.next/analyze/` (on Windows, see [Bundle Analysis](./CONTRIBUTING.md#bundle-analysis-npm-run-analyze)). |
 | `npm run start` | Start the production server. |
 | `npm run lint` | Run ESLint across the project. |
 | `npm run type-check` | Run TypeScript without emitting files. |
@@ -155,6 +166,11 @@ Reference: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#
 | `NEXT_PUBLIC_USDC_ISSUER` | Optional USDC testnet asset issuer override |
 | `NEXT_PUBLIC_EURC_ISSUER` | Optional EURC testnet asset issuer override |
 | `NEXT_PUBLIC_BTC_ISSUER` | Optional BTC testnet asset issuer override |
+
+### Server-only variables
+| Name | Purpose |
+|---|---|
+| `TRUSTED_PROXY_HOPS` | Number of trusted reverse-proxy hops that append to `X-Forwarded-For`, used to identify the real client IP for rate limiting. Default: **1** (single trusted proxy, e.g. Vercel). Set to `0` to ignore `X-Forwarded-For` entirely. Never set `NEXT_PUBLIC_*`. |
 
 ### Fallback RPC endpoints
 

@@ -1,0 +1,12 @@
+{
+  "source": "StellarLend/stellarlend-contracts",
+  "path": "stellar-lend/contracts/lending/src/events.rs",
+  "lending": {
+    "current": ["Deposit", "Withdraw", "Borrow", "Repay"],
+    "legacy": ["DepositEvent", "WithdrawEvent", "BorrowEvent", "RepayEvent"]
+  },
+  "flash": {
+    "current": ["FlashLoan", "FlashRepy"],
+    "legacy": ["FlashLoanEvent", "FlashLoanRepaidEvent"]
+  }
+}

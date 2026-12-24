@@ -19,20 +19,19 @@ import {
   Contract,
   Networks,
   rpc,
-  scValToNative,
   TransactionBuilder,
   nativeToScVal,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { isContractId } from "@/lib/stellar-address";
 import { decodeContractError, type DecodedContractError } from "@/lib/errors/decode";
+import { simulateRead } from "@/lib/soroban-read";
+import { classifySendResult, pollTransactionStatus, getRpcServer } from "@/lib/rpc-tx";
 import type { Signer } from "@/lib/wallets/types";
+import { getSorobanServer } from "@/lib/rpc";
 
 export const HEALTH_FACTOR_SCALE = 10_000n;
 export const HEALTH_FACTOR_NO_DEBT = 100_000_000n;
-
-const POLL_INTERVAL_MS = 2_000;
-const TX_TIMEOUT_MS = 120_000;
 
 export type LendingAction = "deposit" | "withdraw" | "borrow" | "repay";
 export type LendingTxStatus = "pending" | "confirmed" | "failed" | "cancelled" | "timeout";
@@ -85,29 +84,7 @@ export function isOnChainConfigured(): boolean {
 }
 
 export function server(): rpc.Server {
-  return new rpc.Server(config.rpc);
-}
-
-async function simulateRead<T>(
-  rpcServer: rpc.Server,
-  sourceAddress: string,
-  method: string,
-  args: ReturnType<typeof nativeToScVal>[] = [],
-): Promise<T> {
-  const account = await rpcServer.getAccount(sourceAddress);
-  const transaction = new TransactionBuilder(account, {
-    fee: BASE_FEE,
-    networkPassphrase: NETWORK_PASSPHRASE,
-  })
-    .addOperation(new Contract(config.lendingId).call(method, ...args))
-    .setTimeout(30)
-    .build();
-  const simulation = await rpcServer.simulateTransaction(transaction);
-  if (rpc.Api.isSimulationError(simulation)) {
-    throw new Error(simulation.error);
-  }
-  if (!simulation.result) throw new Error(`Soroban RPC returned no value for ${method}.`);
-  return scValToNative(simulation.result.retval) as T;
+  return getSorobanServer();
 }
 
 export function decodePositionSummary(native: unknown): LendingPosition {
@@ -125,10 +102,15 @@ export function decodePositionSummary(native: unknown): LendingPosition {
 /** Read a user's position (collateral, debt and raw health factor). */
 export async function readPosition(address: string): Promise<LendingPosition> {
   if (!isOnChainConfigured()) throw new Error("The lending contract is not configured.");
-  const result = await simulateRead<unknown>(server(), address, "get_position", [
-    new Address(address).toScVal(),
-  ]);
-  return decodePositionSummary(result);
+  const { native } = await simulateRead<unknown>({
+    contractId: config.lendingId,
+    method: "get_position",
+    args: [new Address(address).toScVal()],
+    rpcServer: server(),
+    rpcUrl: config.rpc,
+    passphrase: NETWORK_PASSPHRASE,
+  });
+  return decodePositionSummary(native);
 }
 
 function decodeBigIntField(native: unknown, field: string): bigint {
@@ -155,20 +137,40 @@ export async function readDebtBreakdown(address: string): Promise<DebtBreakdown>
   const rpcServer = server();
   const userScVal = new Address(address).toScVal();
   const [rawPrincipal, rawTotal] = await Promise.all([
-    simulateRead<unknown>(rpcServer, address, "get_debt_position", [userScVal]),
-    simulateRead<unknown>(rpcServer, address, "compute_debt_view", [userScVal]),
+    simulateRead<unknown>({
+      contractId: config.lendingId,
+      method: "get_debt_position",
+      args: [userScVal],
+      rpcServer,
+      rpcUrl: config.rpc,
+      passphrase: NETWORK_PASSPHRASE,
+    }),
+    simulateRead<unknown>({
+      contractId: config.lendingId,
+      method: "compute_debt_view",
+      args: [userScVal],
+      rpcServer,
+      rpcUrl: config.rpc,
+      passphrase: NETWORK_PASSPHRASE,
+    }),
   ]);
-  const principal = decodeBigIntField(rawPrincipal, "principal");
-  const total = decodeBigIntField(rawTotal, "total");
+  const principal = decodeBigIntField(rawPrincipal.native, "principal");
+  const total = decodeBigIntField(rawTotal.native, "total");
   const accrued = total > principal ? total - principal : 0n;
   return { principal, total, accrued };
 }
 
 /** Read the protocol minimum borrow amount (raw base units). */
-export async function readMinBorrow(sourceAddress: string): Promise<bigint> {
+export async function readMinBorrow(_sourceAddress: string): Promise<bigint> {
   if (!isOnChainConfigured()) throw new Error("The lending contract is not configured.");
-  const result = await simulateRead<bigint>(server(), sourceAddress, "get_min_borrow");
-  return BigInt(result);
+  const { native } = await simulateRead<bigint>({
+    contractId: config.lendingId,
+    method: "get_min_borrow",
+    rpcServer: server(),
+    rpcUrl: config.rpc,
+    passphrase: NETWORK_PASSPHRASE,
+  });
+  return BigInt(native);
 }
 
 /**
@@ -257,25 +259,206 @@ export async function submitLendingAction(
 
     const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
     const submitted = await rpcServer.sendTransaction(signedTx);
-    if (submitted.status === "ERROR") {
-      return notify(failed(submitted.errorResult?.toXDR("base64") ?? "Soroban RPC rejected the transaction."));
+    const sendResult = classifySendResult(submitted);
+    if (sendResult.kind === "busy") {
+      return notify(failed(sendResult.message));
+    }
+    if (sendResult.kind === "error") {
+      return notify(failed(sendResult.message));
     }
 
-    const hash = submitted.hash;
+    const hash = sendResult.hash;
     notify({ status: "pending", hash, error: null });
 
-    const startedAt = Date.now();
-    while (Date.now() - startedAt < TX_TIMEOUT_MS) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-      const status = await rpcServer.getTransaction(hash);
-      if (status.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        return notify({ status: "confirmed", hash, error: null });
+    try {
+      await pollTransactionStatus(hash, {
+        server: rpcServer,
+        timeoutMs: 120_000,
+        intervalMs: 2_000,
+        parseError: (xdr) => xdr,
+      });
+      return notify({ status: "confirmed", hash, error: null });
+    } catch (pollError) {
+      const msg = pollError instanceof Error ? pollError.message : String(pollError);
+      if (msg.startsWith("Transaction timed out")) {
+        return notify({ status: "timeout", hash, error: null });
       }
-      if (status.status === rpc.Api.GetTransactionStatus.FAILED) {
-        return notify(failed(status.resultXdr?.toXDR("base64") ?? "The Soroban transaction failed.", hash));
-      }
+      return notify(failed(msg, hash));
     }
-    return notify({ status: "timeout", hash, error: null });
+  } catch (error) {
+    return notify(failed(error));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Multi-asset (non-native) lending entrypoints  (Issue #2005)
+// ---------------------------------------------------------------------------
+
+export type AssetLendingAction = "deposit_collateral_asset" | "borrow_asset" | "repay_asset" | "withdraw_asset";
+
+export type AssetPosition = {
+  collateral: bigint;
+  debt: bigint;
+};
+
+/**
+ * Map a UI-facing LendingAction to the per-asset contract entrypoint.
+ * XLM uses the single-asset entrypoints; all other assets use *_asset variants.
+ */
+export function assetActionName(action: LendingAction): AssetLendingAction {
+  switch (action) {
+    case "deposit":  return "deposit_collateral_asset";
+    case "borrow":   return "borrow_asset";
+    case "repay":    return "repay_asset";
+    case "withdraw": return "withdraw_asset";
+  }
+}
+
+/**
+ * Read collateral and debt position for a specific non-native asset.
+ *
+ * Uses:
+ *   get_collateral_asset_balance(user, asset) -> i128
+ *   get_debt_asset_position(user, asset)      -> i128
+ */
+export async function readAssetPosition(
+  address: string,
+  assetContractId: string,
+): Promise<AssetPosition> {
+  if (!isOnChainConfigured()) throw new Error("The lending contract is not configured.");
+  const rpcServer = server();
+  const userScVal = new Address(address).toScVal();
+  const assetScVal = new Address(assetContractId).toScVal();
+
+  const [rawCollateral, rawDebt] = await Promise.all([
+    simulateRead<unknown>({
+      contractId: config.lendingId,
+      method: "get_collateral_asset_balance",
+      args: [userScVal, assetScVal],
+      rpcServer,
+      rpcUrl: config.rpc,
+      passphrase: NETWORK_PASSPHRASE,
+    }),
+    simulateRead<unknown>({
+      contractId: config.lendingId,
+      method: "get_debt_asset_position",
+      args: [userScVal, assetScVal],
+      rpcServer,
+      rpcUrl: config.rpc,
+      passphrase: NETWORK_PASSPHRASE,
+    }),
+  ]);
+
+  return {
+    collateral: BigInt(rawCollateral.native as bigint | number | string),
+    debt:       BigInt(rawDebt.native       as bigint | number | string),
+  };
+}
+
+/**
+ * Submit a lending action for a non-native asset (USDC, EURC, BTC, …).
+ *
+ * Contract entrypoint signatures:
+ *   deposit_collateral_asset(user: Address, asset: Address, amount: i128)
+ *   borrow_asset(user: Address, asset: Address, amount: i128)
+ *   repay_asset(user: Address, asset: Address, amount: i128)
+ *   withdraw_asset(user: Address, asset: Address, amount: i128)
+ *
+ * Amounts must already be in base units scaled by market.decimals.
+ * sendTransaction is intentionally NOT retried on a second RPC endpoint
+ * (the proxy's idempotent:false path).
+ */
+export async function submitAssetAction(
+  address: string,
+  action: LendingAction,
+  assetContractId: string,
+  amount: bigint,
+  options: SubmitLendingActionOptions,
+  onUpdate?: (tx: LendingTx) => void,
+): Promise<LendingTx> {
+  const networkPassphrase = options.networkPassphrase ?? NETWORK_PASSPHRASE;
+  const signTransaction: Signer =
+    "signTransaction" in options
+      ? options.signTransaction
+      : async (xdr) => {
+          const signed = await options.signer(xdr, { networkPassphrase });
+          if (signed.error) throw new Error(signed.error.message);
+          return signed.signedTxXdr ?? "";
+        };
+
+  const notify = (tx: LendingTx) => {
+    onUpdate?.(tx);
+    return tx;
+  };
+
+  if (!isOnChainConfigured()) {
+    return notify(decoded("failed", "The lending contract is not configured."));
+  }
+  if (amount <= 0n) {
+    return notify(failed("Error(Contract, #1001)"));
+  }
+
+  try {
+    const rpcServer = server();
+    const account = await rpcServer.getAccount(address);
+    const contractMethod = assetActionName(action);
+
+    const transaction = new TransactionBuilder(account, {
+      fee: BASE_FEE,
+      networkPassphrase,
+    })
+      .addOperation(
+        new Contract(config.lendingId).call(
+          contractMethod,
+          new Address(address).toScVal(),
+          new Address(assetContractId).toScVal(),
+          nativeToScVal(amount, { type: "i128" }),
+        ),
+      )
+      .setTimeout(30)
+      .build();
+
+    const simulation = await rpcServer.simulateTransaction(transaction);
+    if (rpc.Api.isSimulationError(simulation)) {
+      return notify(failed(simulation.error));
+    }
+    const prepared = await rpcServer.prepareTransaction(transaction);
+    notify({ status: "pending", hash: null, error: null });
+
+    const signedXdr = await signTransaction(prepared.toXDR(), {
+      networkPassphrase,
+      accountToSign: address,
+    });
+    if (!signedXdr) return notify(decoded("failed", "Wallet did not return a signed transaction."));
+
+    const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
+    const submitted = await rpcServer.sendTransaction(signedTx);
+    const sendResult = classifySendResult(submitted);
+    if (sendResult.kind === "busy") {
+      return notify(failed(sendResult.message));
+    }
+    if (sendResult.kind === "error") {
+      return notify(failed(sendResult.message));
+    }
+
+    const hash = sendResult.hash;
+    notify({ status: "pending", hash, error: null });
+
+    try {
+      await pollTransactionStatus(hash, {
+        server: rpcServer,
+        timeoutMs: 120_000,
+        intervalMs: 2_000,
+        parseError: (xdr) => xdr,
+      });
+      return notify({ status: "confirmed", hash, error: null });
+    } catch (pollError) {
+      const msg = pollError instanceof Error ? pollError.message : String(pollError);
+      if (msg.startsWith("Transaction timed out")) {
+        return notify({ status: "timeout", hash, error: null });
+      }
+      return notify(failed(msg, hash));
+    }
   } catch (error) {
     return notify(failed(error));
   }
