@@ -14,6 +14,7 @@ import type {
 import {
   ApiErrorBodySchema,
   HealthResponseSchema,
+  MarketsResponseSchema,
   PositionResponseSchema,
   ProtocolResponseSchema,
 } from "./schema";
@@ -334,7 +335,8 @@ describe("GET /api/v1/markets", () => {
     expect(response.headers.get("Cache-Control")).toContain(
       "stale-while-revalidate=60",
     );
-    await expect(response.json()).resolves.toEqual({
+    const body = MarketsResponseSchema.parse(await response.json());
+    expect(body).toEqual({
       markets: [
         {
           symbol: "XLM",
@@ -352,6 +354,20 @@ describe("GET /api/v1/markets", () => {
       ],
       fetchedAt: FIXED_FETCHED_AT,
     });
+  });
+
+  it("markets route returns 502 UPSTREAM_ERROR when the response body fails schema validation", async () => {
+    mocks.fetchMarkets.mockResolvedValueOnce({
+      ...marketsSnapshot(),
+      fetchedAt: "not-a-timestamp",
+    });
+
+    const response = await getMarkets(marketsRequest("203.0.113.28"));
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const body = ApiErrorBodySchema.parse(await response.json());
+    expect(body.error.code).toBe("UPSTREAM_ERROR");
   });
 
   it("markets route collapses concurrent requests into one upstream read", async () => {
