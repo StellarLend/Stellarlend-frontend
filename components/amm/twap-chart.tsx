@@ -33,19 +33,14 @@ export function TwapChart({
   onWindowChange,
   labels,
 }: TwapChartProps) {
-  let t: any;
-  try {
-    t = useTranslations("amm");
-  } catch {
-    // Graceful fallback if rendered outside NextIntlClientProvider
-  }
+  const t = useTranslations("amm");
 
   const translatedLabels: TwapChartLabels = {
-    title: t ? t("twapTitle") : defaultTwapChartLabels.title,
-    subtitle: t ? t("twapSubtitle") : defaultTwapChartLabels.subtitle,
-    windowSelectorLabel: t ? t("twapWindowSelector") : defaultTwapChartLabels.windowSelectorLabel,
-    emptyMessage: t ? t("twapEmpty") : defaultTwapChartLabels.emptyMessage,
-    latestTwap: t ? t("latestTwap") : defaultTwapChartLabels.latestTwap,
+    title: t("twapTitle"),
+    subtitle: t("twapSubtitle"),
+    windowSelectorLabel: t("twapWindowSelector"),
+    emptyMessage: t("twapEmpty"),
+    latestTwap: t("latestTwap"),
   };
 
   const copy = { ...translatedLabels, ...labels };

@@ -815,7 +815,8 @@ function MarketsAppInner() {
       <button
         className="btn w-full"
         onClick={submit}
-        disabled={busy || currentBlocked || trustlineBlocksAction || duplicatePending}
+        disabled={busy || currentBlocked || trustlineBlocksAction || duplicatePending || oracleGuard.blocked}
+        aria-describedby={oracleReasonId}
         title={
           duplicatePending
             ? t("status.duplicatePending")

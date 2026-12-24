@@ -55,6 +55,7 @@ import {
   fetchProtocolMetrics,
 } from "@/lib/api/lending";
 import { ContractNotConfiguredError, UpstreamRpcError } from "@/lib/api/errors";
+import { SimulationError } from "@/lib/soroban-read";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -184,34 +185,34 @@ describe("fetchProtocolMetrics", () => {
     expect(mocks.simulateTransaction).not.toHaveBeenCalled();
   });
 
-  it("throws UpstreamRpcError when simulateTransaction rejects (network failure)", async () => {
+  it("throws SimulationError when simulateTransaction rejects (network failure)", async () => {
     mocks.simulateTransaction.mockRejectedValue(new Error("connection refused"));
 
-    await expect(fetchProtocolMetrics()).rejects.toThrow(UpstreamRpcError);
+    await expect(fetchProtocolMetrics()).rejects.toThrow(SimulationError);
   });
 
-  it("throws UpstreamRpcError when the simulation returns an error response", async () => {
+  it("throws SimulationError when the simulation returns an error response", async () => {
     mocks.simulateTransaction.mockResolvedValue(errorResponse("HostError: some contract error"));
 
-    await expect(fetchProtocolMetrics()).rejects.toThrow(UpstreamRpcError);
+    await expect(fetchProtocolMetrics()).rejects.toThrow(SimulationError);
   });
 
-  it("throws UpstreamRpcError when the simulation result has no retval", async () => {
+  it("throws SimulationError when the simulation result has no retval", async () => {
     mocks.simulateTransaction.mockResolvedValue({
       _parsed: true,
       latestLedger: 100,
       // result is intentionally absent
     });
 
-    await expect(fetchProtocolMetrics()).rejects.toThrow(UpstreamRpcError);
+    await expect(fetchProtocolMetrics()).rejects.toThrow(SimulationError);
   });
 
-  it("preserves UpstreamRpcError as the thrown type (not a plain Error)", async () => {
+  it("preserves SimulationError as the thrown type (not a plain Error)", async () => {
     mocks.simulateTransaction.mockRejectedValue(new Error("timeout"));
 
     const err = await fetchProtocolMetrics().catch((e) => e);
-    expect(err).toBeInstanceOf(UpstreamRpcError);
-    expect(err.name).toBe("UpstreamRpcError");
+    expect(err).toBeInstanceOf(SimulationError);
+    expect(err.name).toBe("SimulationError");
   });
 
   it("throws UpstreamRpcError when total_supply field is not a valid integer", async () => {
@@ -310,24 +311,24 @@ describe("fetchPosition", () => {
     expect(mocks.simulateTransaction).not.toHaveBeenCalled();
   });
 
-  it("throws UpstreamRpcError when simulateTransaction rejects", async () => {
+  it("throws SimulationError when simulateTransaction rejects", async () => {
     mocks.simulateTransaction.mockRejectedValue(new Error("network error"));
 
-    await expect(fetchPosition(USER_ADDRESS)).rejects.toThrow(UpstreamRpcError);
+    await expect(fetchPosition(USER_ADDRESS)).rejects.toThrow(SimulationError);
   });
 
-  it("throws UpstreamRpcError when the simulation returns an error response", async () => {
+  it("throws SimulationError when the simulation returns an error response", async () => {
     mocks.simulateTransaction.mockResolvedValue(errorResponse());
 
-    await expect(fetchPosition(USER_ADDRESS)).rejects.toThrow(UpstreamRpcError);
+    await expect(fetchPosition(USER_ADDRESS)).rejects.toThrow(SimulationError);
   });
 
-  it("preserves UpstreamRpcError as the thrown type (not a plain Error)", async () => {
+  it("preserves SimulationError as the thrown type (not a plain Error)", async () => {
     mocks.simulateTransaction.mockRejectedValue(new Error("timeout"));
 
     const err = await fetchPosition(USER_ADDRESS).catch((e) => e);
-    expect(err).toBeInstanceOf(UpstreamRpcError);
-    expect(err.name).toBe("UpstreamRpcError");
+    expect(err).toBeInstanceOf(SimulationError);
+    expect(err.name).toBe("SimulationError");
   });
 
   it("throws UpstreamRpcError when a bigint field is missing from the result", async () => {

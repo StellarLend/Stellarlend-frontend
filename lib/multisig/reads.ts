@@ -1,7 +1,6 @@
 import { rpc, xdr, scValToNative } from "@stellar/stellar-sdk";
 import { config } from "../config";
-import { simulateRead } from "../soroban-read";
-import { getRpcServer } from "../soroban";
+import { getRpcServer, simulateRead } from "../soroban-read";
 import { decodeProposalAction } from "./decode";
 import { effectiveStatus, estimateProposalExpiry } from "./status";
 import { Proposal, ProposalStatus } from "./types";
@@ -11,6 +10,7 @@ export interface MultisigOverview {
   signers: string[];
   signerSetHash: string;
   currentLedger: number;
+  executionDelay: number;
 }
 
 export interface ListProposalsOptions {
@@ -141,11 +141,12 @@ export async function getMultisigOverview(
   if (!contractId) return null;
 
   try {
-    const [thresholdRes, signersRes, signerSetHashRes, latestLedgerRes] =
+    const [thresholdRes, signersRes, signerSetHashRes, executionDelay, latestLedgerRes] =
       await Promise.all([
         simulateRead({ contractId, method: "get_threshold", args: [], rpcServer }),
         simulateRead({ contractId, method: "get_signers", args: [], rpcServer }),
         simulateRead({ contractId, method: "get_signer_set_hash", args: [], rpcServer }),
+        getExecutionDelay(contractId, rpcServer),
         rpcServer.getLatestLedger(),
       ]);
 
@@ -170,6 +171,7 @@ export async function getMultisigOverview(
       signers,
       signerSetHash,
       currentLedger,
+      executionDelay,
     };
   } catch (err) {
     throw new Error(`Failed to fetch multisig overview: ${String((err as any)?.message || err)}`);
@@ -323,8 +325,47 @@ export async function getProposalNonce(
   }
 }
 
+export async function getExecutableAt(
+  proposalId: number,
+  contractId: string = config.multisigId,
+  rpcServer: rpc.Server = getRpcServer()
+): Promise<number> {
+  if (!contractId) throw new Error("Multisig contract is not configured.");
+
+  const result = await simulateRead({
+    contractId,
+    method: "get_executable_at",
+    args: [xdr.ScVal.scvU32(proposalId)],
+    rpcServer,
+  });
+  const executableAt = Number(result.native);
+  if (!Number.isSafeInteger(executableAt) || executableAt < 0) {
+    throw new Error("Invalid executable ledger returned by multisig contract.");
+  }
+  return executableAt;
+}
+
+export async function getExecutionDelay(
+  contractId: string = config.multisigId,
+  rpcServer: rpc.Server = getRpcServer()
+): Promise<number> {
+  if (!contractId) throw new Error("Multisig contract is not configured.");
+
+  const result = await simulateRead({
+    contractId,
+    method: "get_execution_delay",
+    args: [],
+    rpcServer,
+  });
+  const executionDelay = Number(result.native);
+  if (!Number.isSafeInteger(executionDelay) || executionDelay < 0) {
+    throw new Error("Invalid execution delay returned by multisig contract.");
+  }
+  return executionDelay;
+}
+
 /**
- * Reads full proposal detail including signer set comparison, effective status, nonce, and expiry estimates.
+ * Reads full proposal detail including signer set comparison, execution timing, nonce, and expiry estimates.
  */
 export async function getProposalDetail(
   proposalId: number,
@@ -334,17 +375,28 @@ export async function getProposalDetail(
 ): Promise<Proposal | null> {
   if (!contractId) return null;
 
-  const [prop, proposalSignerSetHash, nonce, overview] = await Promise.all([
-    getProposal(proposalId, contractId, rpcServer),
+  const proposalPromise = getProposal(proposalId, contractId, rpcServer);
+  const detailPromise = Promise.all([
     getProposalSignerSetHash(proposalId, contractId, rpcServer),
     getProposalNonce(proposalId, contractId, rpcServer),
+    getExecutableAt(proposalId, contractId, rpcServer),
     knownOverview ? Promise.resolve(knownOverview) : getMultisigOverview(contractId, rpcServer),
-  ]);
+  ]).then(
+    (values) => ({ values }),
+    (error: unknown) => ({ error })
+  );
+  const prop = await proposalPromise;
 
   if (!prop) return null;
+  const detailResult = await detailPromise;
+  if ("error" in detailResult) throw detailResult.error;
+  const [proposalSignerSetHash, nonce, executableAt, overview] = detailResult.values;
+  if (!overview) {
+    throw new Error("Failed to fetch multisig execution timing.");
+  }
 
-  const currentSignerSetHash = overview?.signerSetHash || "";
-  const currentLedger = overview?.currentLedger || 0;
+  const currentSignerSetHash = overview.signerSetHash || "";
+  const currentLedger = overview.currentLedger || 0;
 
   const signerSetChanged = Boolean(
     proposalSignerSetHash &&
@@ -357,13 +409,16 @@ export async function getProposalDetail(
 
   return {
     ...prop,
-    threshold: overview?.threshold || 1,
-    totalSigners: overview?.signers?.length || 1,
+    threshold: overview.threshold || 1,
+    totalSigners: overview.signers.length || 1,
     proposalSignerSetHash: proposalSignerSetHash || "",
     currentSignerSetHash,
     signerSetHash: proposalSignerSetHash || currentSignerSetHash,
     signerSetChanged,
     nonce: nonce ?? undefined,
+    executableAt,
+    executionDelay: overview.executionDelay,
+    currentLedger,
     effectiveStatus: effStatus,
     timeToExpiry: expiry.formattedEstimate,
   };

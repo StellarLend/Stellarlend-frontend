@@ -1,3 +1,4 @@
+import { Networks } from "@stellar/stellar-sdk";
 import { WalletAdapter, SignTransactionOptions } from "./types";
 
 interface LobstrSigner {
@@ -48,6 +49,16 @@ interface RabetSigner {
   sign: (xdr: string, network: string) => Promise<{ xdr: string }>;
 }
 
+function rabetNetworkFor(passphrase?: string): "testnet" | "mainnet" {
+  if (passphrase === Networks.TESTNET) return "testnet";
+  if (passphrase === Networks.PUBLIC) return "mainnet";
+  const err = new Error(
+    `Rabet only supports Stellar Testnet and Public networks (received: ${passphrase ?? "none"}).`
+  );
+  err.name = "NetworkMismatchError";
+  throw err;
+}
+
 export const rabetAdapter: WalletAdapter = {
   id: "rabet",
   name: "Rabet",
@@ -75,11 +86,7 @@ export const rabetAdapter: WalletAdapter = {
     if (!rabet) {
       throw new Error("Rabet extension is not installed.");
     }
-    const passphrase = options?.networkPassphrase?.toLowerCase() ?? "";
-    const network =
-      passphrase.includes("testnet") || passphrase.includes("test sdf")
-        ? "testnet"
-        : "mainnet";
+    const network = rabetNetworkFor(options?.networkPassphrase);
     const res = await rabet.sign(xdr, network);
     if (!res?.xdr) {
       throw new Error("Transaction signing was rejected or failed.");

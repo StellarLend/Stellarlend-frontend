@@ -17,6 +17,7 @@ export const ApiErrorCodeSchema = z.enum([
   "INVALID_ADDRESS",
   "CONTRACT_NOT_CONFIGURED",
   "UPSTREAM_RPC_ERROR",
+  "UPSTREAM_ERROR",
   "RATE_LIMITED",
   "INTERNAL_ERROR",
   "FORBIDDEN",
@@ -83,36 +84,40 @@ export const HealthResponseSchema = z.object({
 
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
-export interface MarketSnapshot {
+export const MarketSnapshotSchema = z.object({
   /** Market ticker symbol sourced from `MARKETS` (e.g. "XLM", "USDC"). */
-  symbol: string;
+  symbol: z.string().min(1),
   /** Human-readable asset name. */
-  name: string;
+  name: z.string().min(1),
   /** Supply APY percentage (e.g. 3.4 for 3.4%). */
-  supplyApy: number;
+  supplyApy: z.number(),
   /** Borrow APY percentage (e.g. 6.1 for 6.1%). */
-  borrowApy: number;
+  borrowApy: z.number(),
   /** Utilization in basis points, decimal string. */
-  utilizationBps: string;
+  utilizationBps: DecimalStringSchema,
   /** Supply cap in base units, decimal string ("0" if uncapped). */
-  supplyCap: string;
+  supplyCap: DecimalStringSchema,
   /** Borrow cap in base units, decimal string ("0" if uncapped). */
-  borrowCap: string;
+  borrowCap: DecimalStringSchema,
   /** Oracle price scaled to 7 decimals, decimal string. */
-  oraclePrice: string;
+  oraclePrice: DecimalStringSchema,
   /** Loan-to-value ratio in basis points. */
-  ltvBps: number;
+  ltvBps: z.number(),
   /** Liquidation threshold in basis points. */
-  liqThresholdBps: number;
+  liqThresholdBps: z.number(),
   /** Whether the market is active on-chain. */
-  active: boolean;
-}
+  active: z.boolean(),
+});
 
-export interface MarketsResponse {
-  markets: MarketSnapshot[];
+export type MarketSnapshot = z.infer<typeof MarketSnapshotSchema>;
+
+export const MarketsResponseSchema = z.object({
+  markets: z.array(MarketSnapshotSchema),
   /** ISO-8601 timestamp of the upstream read that populated the cache. */
-  fetchedAt: string;
-}
+  fetchedAt: z.iso.datetime(),
+});
+
+export type MarketsResponse = z.infer<typeof MarketsResponseSchema>;
 
 export const PROTOCOL_CACHE_CONTROL =
   "public, s-maxage=15, stale-while-revalidate=60";

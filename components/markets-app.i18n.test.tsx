@@ -4,6 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { NextIntlClientProvider } from 'next-intl';
 import MarketsApp from './markets-app';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => '/es/markets',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 vi.mock('@/lib/lending-client', () => ({
   isOnChainConfigured: () => false,
   readPosition: async () => null,
@@ -117,7 +123,7 @@ describe('MarketsApp locale rendering', () => {
     renderApp();
 
     expect(screen.getAllByText('Próximamente').length).toBeGreaterThan(0);
-    expect(screen.getByText('XLM')).toBeInTheDocument();
+    expect(screen.getAllByText('XLM').length).toBeGreaterThan(0);
   });
 
   it('falls back to the labelled demo ledger when no wallet is connected', () => {
@@ -125,10 +131,10 @@ describe('MarketsApp locale rendering', () => {
 
     expect(screen.getByText('Modo demo (sin cartera conectada)')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Operar' }));
-    fireEvent.change(screen.getByLabelText('Cantidad en XLM'), { target: { value: '10' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar depositar' }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Operar/i })[0]);
+    fireEvent.change(screen.getAllByLabelText('Cantidad en XLM')[0], { target: { value: '10' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Confirmar depositar' })[0]);
 
-    expect(screen.getByRole('status')).toHaveTextContent('registrado');
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('registrado');
   }, 20_000);
 });

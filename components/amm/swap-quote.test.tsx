@@ -148,7 +148,7 @@ describe("SwapQuotePanel component", () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText(/Amount exceeds maximum token decimals \(7\)/)).toBeInTheDocument();
+        expect(screen.getByText(/Invalid amount format\./)).toBeInTheDocument();
       },
       { timeout: 3000 },
     );
@@ -162,7 +162,7 @@ describe("SwapQuotePanel component", () => {
     fireEvent.change(input, { target: { value: "1e5" } });
     await waitFor(
       () => {
-        expect(screen.getByText(/Scientific exponential notation/)).toBeInTheDocument();
+        expect(screen.getByText(/Invalid amount format\./)).toBeInTheDocument();
       },
       { timeout: 3000 },
     );
@@ -170,7 +170,7 @@ describe("SwapQuotePanel component", () => {
     fireEvent.change(input, { target: { value: "-5" } });
     await waitFor(
       () => {
-        expect(screen.getByText(/Negative amounts are not allowed/)).toBeInTheDocument();
+        expect(screen.getByText(/Invalid amount format\./)).toBeInTheDocument();
       },
       { timeout: 3000 },
     );
@@ -178,7 +178,7 @@ describe("SwapQuotePanel component", () => {
     fireEvent.change(input, { target: { value: "05" } });
     await waitFor(
       () => {
-        expect(screen.getByText(/Invalid number format with leading zeros/)).toBeInTheDocument();
+        expect(screen.getByText(/Invalid amount format\./)).toBeInTheDocument();
       },
       { timeout: 3000 },
     );
@@ -269,7 +269,7 @@ describe("SwapQuotePanel component", () => {
     expect(screen.getByText(/between 0.01% and 50%/)).toBeInTheDocument();
 
     fireEvent.change(slippageInput, { target: { value: "1.25" } });
-    expect(window.sessionStorage.getItem("stellarlend:amm-slippage-pct")).toBe("1.25");
+    expect(window.sessionStorage.getItem("stellarlend:swap:slippage_bps")).toBe("1.25");
   });
 
   it("submits swap, shows tx explorer link on success, and maps SlippageExceeded error", async () => {

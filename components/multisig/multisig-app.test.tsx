@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "@/messages/en.json";
 import { listProposals } from "@/lib/multisig/reads";
+import { proposals } from "./__fixtures__/proposals";
 import { MultisigApp } from "./multisig-app";
 
 const render = (ui: React.ReactElement, options?: any) =>
@@ -39,29 +40,6 @@ vi.mock("./create-proposal", () => ({
   CreateProposal: () => null,
 }));
 
-const proposals = [
-  {
-    id: 1,
-    proposer: "GTEST",
-    action: "Set threshold",
-    status: "Active" as const,
-    payloadHash: "",
-    approvals: [],
-    signerSetHash: "",
-    expiresAtLedger: 130,
-  },
-  {
-    id: 2,
-    proposer: "GTEST",
-    action: "Execute action",
-    status: "Executed" as const,
-    payloadHash: "",
-    approvals: [],
-    signerSetHash: "",
-    expiresAtLedger: 130,
-  },
-];
-
 describe("MultisigApp paging and status tabs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -77,6 +55,23 @@ describe("MultisigApp paging and status tabs", () => {
       nextCursor: null,
       failedProposalIds: [],
     });
+  });
+
+  it("removes the legacy proposal cache on mount", async () => {
+    window.localStorage.setItem("stellarlend_multisig_proposals", "[]");
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MultisigApp />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() =>
+      expect(window.localStorage.getItem("stellarlend_multisig_proposals")).toBeNull()
+    );
   });
 
   it("uses accessible URL-backed tabs without refetching the current page", async () => {

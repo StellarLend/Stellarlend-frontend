@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { Networks } from "@stellar/stellar-sdk";
 import {
   normalizeWalletError,
   withSigningTimeout,
@@ -290,6 +291,56 @@ describe("Wallet Adapter Shared Contract", () => {
 
     it("disconnect resolves cleanly", async () => {
       await expect(tc.adapter.disconnect()).resolves.toBeUndefined();
+    });
+  });
+
+  describe("rabetAdapter network passphrase mapping", () => {
+    it("maps Networks.TESTNET to 'testnet'", async () => {
+      const sign = vi.fn().mockResolvedValue({ xdr: TEST_SIGNED_XDR });
+      getWin().rabet = { connect: vi.fn(), sign };
+
+      const signed = await rabetAdapter.signTransaction(TEST_XDR, {
+        networkPassphrase: Networks.TESTNET,
+      });
+
+      expect(signed).toBe(TEST_SIGNED_XDR);
+      expect(sign).toHaveBeenCalledWith(TEST_XDR, "testnet");
+    });
+
+    it("maps Networks.PUBLIC to 'mainnet'", async () => {
+      const sign = vi.fn().mockResolvedValue({ xdr: TEST_SIGNED_XDR });
+      getWin().rabet = { connect: vi.fn(), sign };
+
+      const signed = await rabetAdapter.signTransaction(TEST_XDR, {
+        networkPassphrase: Networks.PUBLIC,
+      });
+
+      expect(signed).toBe(TEST_SIGNED_XDR);
+      expect(sign).toHaveBeenCalledWith(TEST_XDR, "mainnet");
+    });
+
+    it("rejects Networks.FUTURENET with wrong_network without calling rabet.sign", async () => {
+      const sign = vi.fn();
+      getWin().rabet = { connect: vi.fn(), sign };
+
+      await expect(
+        rabetAdapter.signTransaction(TEST_XDR, {
+          networkPassphrase: Networks.FUTURENET,
+        })
+      ).rejects.toSatisfy((err: unknown) => normalizeWalletError(err).code === "wrong_network");
+
+      expect(sign).not.toHaveBeenCalled();
+    });
+
+    it("rejects absent passphrase with wrong_network without calling rabet.sign", async () => {
+      const sign = vi.fn();
+      getWin().rabet = { connect: vi.fn(), sign };
+
+      await expect(rabetAdapter.signTransaction(TEST_XDR)).rejects.toSatisfy(
+        (err: unknown) => normalizeWalletError(err).code === "wrong_network"
+      );
+
+      expect(sign).not.toHaveBeenCalled();
     });
   });
 });

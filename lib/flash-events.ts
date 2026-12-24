@@ -1,13 +1,11 @@
 import {
-  Account,
-  Contract,
-  TransactionBuilder,
   nativeToScVal,
   rpc,
   scValToNative,
 } from "@stellar/stellar-sdk";
 import type { xdr } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { simulateRead } from "@/lib/soroban-read";
 import { formatTokenAmount } from "./format";
 
 export { formatTokenAmount };
@@ -15,8 +13,6 @@ export { formatTokenAmount };
 const EVENT_SCHEMA_VERSION = 1;
 const EVENT_PAGE_SIZE = 100;
 const RECENT_LEDGER_WINDOW = 10_000;
-const SIMULATION_SOURCE = "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
-
 export type FlashActivity =
   | {
       id: string;
@@ -245,22 +241,15 @@ export async function fetchFlashEvents(cursor?: string): Promise<FlashEventsPage
 async function readContract(method: string, ...args: xdr.ScVal[]) {
   const server = getServer();
   const networkPassphrase = (await server.getNetwork()).passphrase;
-  const transaction = new TransactionBuilder(new Account(SIMULATION_SOURCE, "0"), {
-    fee: "100",
-    networkPassphrase,
-  })
-    .addOperation(new Contract(config.lendingId).call(method, ...args))
-    .setTimeout(30)
-    .build();
-  const result = await server.simulateTransaction(transaction);
-
-  if (rpc.Api.isSimulationError(result)) {
-    throw new Error(`Could not read ${method}: ${result.error}`);
-  }
-  if (!result.result) {
-    throw new Error(`Could not read ${method}: the RPC returned no result.`);
-  }
-  return scValToNative(result.result.retval);
+  const { native } = await simulateRead({
+    contractId: config.lendingId,
+    method,
+    args,
+    rpcServer: server,
+    rpcUrl: config.rpc,
+    passphrase: networkPassphrase,
+  });
+  return native;
 }
 
 export async function fetchFlashLoanParams(): Promise<{ maxFlashBps: bigint; paused: boolean }> {
