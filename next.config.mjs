@@ -1,10 +1,12 @@
 import createNextIntlPlugin from 'next-intl/plugin';
 import withBundleAnalyzer from '@next/bundle-analyzer';
+import { SECURITY_HEADERS } from './lib/security-headers.mjs';
 
 const withNextIntl = createNextIntlPlugin();
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   /**
    * Static security headers applied to every route.
    *
@@ -18,50 +20,7 @@ const nextConfig = {
       {
         // Apply to all routes
         source: "/(.*)",
-        headers: [
-          {
-            // HTTP Strict Transport Security — 2 years, include subdomains, preload-eligible
-            key: "Strict-Transport-Security",
-            value: "max-age=63072000; includeSubDomains; preload",
-          },
-          {
-            // Belt-and-suspenders: duplicate of middleware but caught by
-            // static-file handlers that bypass edge middleware
-            key: "X-Content-Type-Options",
-            value: "nosniff",
-          },
-          {
-            key: "X-Frame-Options",
-            value: "DENY",
-          },
-          {
-            key: "Referrer-Policy",
-            value: "strict-origin-when-cross-origin",
-          },
-          {
-            // Deny all browser APIs this dapp does not use
-            key: "Permissions-Policy",
-            value:
-              "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
-          },
-          {
-            // Disable DNS prefetching of links on the page to reduce
-            // information leakage and improve privacy
-            key: "X-DNS-Prefetch-Control",
-            value: "off",
-          },
-          {
-            // Isolate browsing context group while allowing popups (e.g. Albedo/xBull wallets)
-            // to communicate back via window.opener / postMessage
-            key: "Cross-Origin-Opener-Policy",
-            value: "same-origin-allow-popups",
-          },
-          {
-            // Prevent cross-origin documents from loading this app's resources
-            key: "Cross-Origin-Resource-Policy",
-            value: "same-origin",
-          },
-        ],
+        headers: SECURITY_HEADERS.map(({ key, value }) => ({ key, value })),
       },
     ];
   },

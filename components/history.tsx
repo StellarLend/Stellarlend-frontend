@@ -12,8 +12,12 @@ import {
   type LendingEventKind,
 } from "@/lib/events";
 import { downloadHistoryCsv } from "@/lib/history-export";
+import { historyCache } from "@/lib/history-cache";
+import { config } from "@/lib/config";
 import { RelativeTime } from "@/components/ui/relative-time";
 import { useNow } from "@/hooks/use-now";
+import { isValidGAddress } from "@/lib/api/address";
+import { shortenAddress } from "@/lib/format";
 
 const VALID_KINDS: readonly LendingEventKind[] = [
   "deposit",
@@ -86,6 +90,22 @@ export default function History() {
   });
   const [fromDate, setFromDate] = useState<string>(() => readInitialParam("from"));
   const [toDate, setToDate] = useState<string>(() => readInitialParam("to"));
+  const [rawAddressParam, setRawAddressParam] = useState<string>(() =>
+    readInitialParam("address")
+  );
+  const [addressInput, setAddressInput] = useState<string>(() =>
+    readInitialParam("address").trim()
+  );
+  const [addressError, setAddressError] = useState<boolean>(() => {
+    const raw = readInitialParam("address").trim();
+    return raw !== "" && !isValidGAddress(raw);
+  });
+
+  const viewedAddress = useMemo(() => {
+    const trimmed = rawAddressParam.trim();
+    return trimmed !== "" && isValidGAddress(trimmed) ? trimmed : "";
+  }, [rawAddressParam]);
+  const effectiveAddress = viewedAddress || address;
 
   const searchString = searchParams?.toString();
   useEffect(() => {
@@ -95,6 +115,18 @@ export default function History() {
     setKindFilter(isValidKind(k) ? k : "all");
     setFromDate(params.get("from") ?? "");
     setToDate(params.get("to") ?? "");
+    const rawAddress = (params.get("address") ?? "").trim();
+    setRawAddressParam(rawAddress);
+    if (rawAddress === "") {
+      setAddressError(false);
+      setAddressInput("");
+    } else if (isValidGAddress(rawAddress)) {
+      setAddressError(false);
+      setAddressInput(rawAddress);
+    } else {
+      setAddressError(true);
+      setAddressInput(rawAddress);
+    }
   }, [searchString]);
 
   const syncUrlParams = useCallback(
@@ -102,6 +134,7 @@ export default function History() {
       kind: "all" | LendingEventKind;
       from: string;
       to: string;
+      address?: string;
     }) => {
       const baseSearch =
         searchParams?.toString() ??
@@ -124,6 +157,15 @@ export default function History() {
         params.set("to", next.to);
       } else {
         params.delete("to");
+      }
+
+      if (next.address !== undefined) {
+        const trimmedAddress = next.address.trim();
+        if (trimmedAddress) {
+          params.set("address", trimmedAddress);
+        } else {
+          params.delete("address");
+        }
       }
 
       const qs = params.toString();
@@ -164,6 +206,41 @@ export default function History() {
     syncUrlParams({ kind: "all", from: "", to: "" });
   };
 
+  const handleAddressInputChange = (value: string) => {
+    setAddressInput(value);
+    const trimmed = value.trim();
+    if (trimmed === "") {
+      setAddressError(false);
+      setRawAddressParam("");
+      syncUrlParams({
+        kind: kindFilter,
+        from: fromDate,
+        to: toDate,
+        address: "",
+      });
+      return;
+    }
+    if (isValidGAddress(trimmed)) {
+      setAddressError(false);
+      setRawAddressParam(trimmed);
+      syncUrlParams({
+        kind: kindFilter,
+        from: fromDate,
+        to: toDate,
+        address: trimmed,
+      });
+    } else {
+      setAddressError(true);
+    }
+  };
+
+  const handleBackToWallet = () => {
+    setAddressInput("");
+    setAddressError(false);
+    setRawAddressParam("");
+    syncUrlParams({ kind: kindFilter, from: fromDate, to: toDate, address: "" });
+  };
+
   const [events, setEvents] = useState<LendingEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -172,8 +249,21 @@ export default function History() {
   const [cursor, setCursor] = useState<string>("");
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cacheOldestLedger, setCacheOldestLedger] = useState<number | null>(null);
+  const [rpcOldestLedger, setRpcOldestLedger] = useState<number | null>(null);
+  const [cacheNoticeVisible, setCacheNoticeVisible] = useState(false);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const loadGenerationRef = useRef(0);
+
+  const cacheKey = useMemo(
+    () => ({
+      networkPassphrase: config.networkPassphrase,
+      contractId: config.lendingId,
+      address: effectiveAddress ?? "",
+    }),
+    [effectiveAddress]
+  );
 
   const cancelLoadAll = useCallback(() => {
     if (abortControllerRef.current) {
@@ -185,7 +275,8 @@ export default function History() {
 
   const loadEvents = useCallback(
     async (nextCursor?: string) => {
-      if (!address) return;
+      const generation = ++loadGenerationRef.current;
+      if (!effectiveAddress) return;
       setError(null);
       if (nextCursor) {
         setLoadingMore(true);
@@ -194,28 +285,93 @@ export default function History() {
       }
 
       try {
+        let startLedger: number | undefined;
+        if (!nextCursor) {
+          try {
+            const cached = await historyCache.load(cacheKey);
+            if (generation !== loadGenerationRef.current) return;
+            if (cached.events.length > 0) {
+              setEvents((current) => mergeAndSortEvents(cached.events, current));
+              setCacheNoticeVisible(true);
+              const oldest = cached.events.reduce(
+                (minimum, event) =>
+                  event.ledger > 0 && (minimum === null || event.ledger < minimum)
+                    ? event.ledger
+                    : minimum,
+                null as number | null
+              );
+              setCacheOldestLedger(oldest);
+            }
+            if (cached.highestLedger !== undefined) {
+              startLedger = cached.highestLedger + 1;
+            }
+            setRpcOldestLedger(
+              cached.oldestRpcLedger ?? null
+            );
+          } catch {
+            // IndexedDB failures fall back to RPC-only.
+          }
+        }
+
         const page = await getLendingEvents({
-          user: address,
+          user: effectiveAddress,
           cursor: nextCursor,
+          startLedger,
         });
+        if (generation !== loadGenerationRef.current) return;
 
         setEvents((current) => mergeAndSortEvents(current, page.events));
+        try {
+          try {
+            await historyCache.merge(cacheKey, page.events, {
+              cursor: page.cursor,
+              oldestRpcLedger: page.oldestLedger,
+              latestRpcLedger: page.latestLedger,
+            });
+          } catch {
+            // IndexedDB unavailable: keep the in-memory RPC pagination result.
+          }
+        } catch {
+          // IndexedDB unavailable: preserve the RPC-only result.
+        }
+        if (page.oldestLedger !== undefined) {
+          setRpcOldestLedger(page.oldestLedger);
+        }
         setLoadedPages((p) => (nextCursor ? p + 1 : 1));
         setCursor(page.cursor);
         setHasMore(page.hasMore);
       } catch (err: unknown) {
+        if (generation !== loadGenerationRef.current) return;
         const msg = err instanceof Error ? err.message : String(err);
         setError(msg);
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (generation === loadGenerationRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
-    [address]
+    [effectiveAddress]
   );
 
+  const clearHistoryCache = useCallback(async () => {
+    try {
+      await historyCache.clear(cacheKey);
+    } catch {
+      // Storage unavailable/private mode: the RPC-only view still works.
+    }
+    setCacheOldestLedger(null);
+    setRpcOldestLedger(null);
+    setCacheNoticeVisible(false);
+    setEvents([]);
+    setCursor("");
+    setHasMore(false);
+    await loadEvents();
+  }, [cacheKey, loadEvents]);
+
   const loadAllRetentionWindow = useCallback(async () => {
-    if (!address || loadingAll) return;
+    const generation = loadGenerationRef.current;
+    if (!effectiveAddress || loadingAll) return;
     setError(null);
 
     const controller = new AbortController();
@@ -228,15 +384,23 @@ export default function History() {
     try {
       while (shouldContinue && !controller.signal.aborted) {
         const page = await getLendingEvents({
-          user: address,
+          user: effectiveAddress,
           cursor: nextCursor,
         });
 
-        if (controller.signal.aborted) {
+        if (controller.signal.aborted || generation !== loadGenerationRef.current) {
           break;
         }
 
         setEvents((current) => mergeAndSortEvents(current, page.events));
+        await historyCache.merge(cacheKey, page.events, {
+          cursor: page.cursor,
+          oldestRpcLedger: page.oldestLedger,
+          latestRpcLedger: page.latestLedger,
+        });
+        if (page.oldestLedger !== undefined) {
+          setRpcOldestLedger(page.oldestLedger);
+        }
         setLoadedPages((p) => p + 1);
         setCursor(page.cursor);
         setHasMore(page.hasMore);
@@ -258,7 +422,7 @@ export default function History() {
       }
       setLoadingAll(false);
     }
-  }, [address, cursor, events.length, hasMore, loadingAll]);
+  }, [effectiveAddress, cursor, events.length, hasMore, loadingAll]);
 
   useEffect(() => {
     return () => {
@@ -269,18 +433,27 @@ export default function History() {
   useEffect(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    loadGenerationRef.current += 1;
     setLoadingAll(false);
+    loadGenerationRef.current += 1;
+    setCacheOldestLedger(null);
+    setRpcOldestLedger(null);
+    setCacheNoticeVisible(false);
 
-    if (!address) {
-      setEvents([]);
-      setLoadedPages(0);
-      setCursor("");
-      setHasMore(false);
-      setError(null);
+    // Changing the viewed address resets all pagination/cursor state.
+    setEvents([]);
+    setLoadedPages(0);
+    setCursor("");
+    setHasMore(false);
+    setLoadingMore(false);
+    setError(null);
+
+    if (!effectiveAddress) {
+      setLoading(false);
       return;
     }
     void loadEvents();
-  }, [address, loadEvents]);
+  }, [effectiveAddress, loadEvents]);
 
   const filteredEvents = useMemo(() => {
     const fromSeconds = fromDate
@@ -323,13 +496,88 @@ export default function History() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
+      <header className="space-y-2">
         <h1 className="text-3xl font-bold">{t("title")}</h1>
         <p className="mut text-sm">{t("subtitle")}</p>
         <p className="mut text-xs">{t("retentionNotice")}</p>
+        {cacheNoticeVisible && cacheOldestLedger !== null && (
+          <p
+            data-testid="history-cache-note"
+            className="text-xs text-[var(--muted)]"
+          >
+            {t("cacheNotice", {
+              ledger: cacheOldestLedger,
+              rpcLedger: rpcOldestLedger ?? t("cacheRpcLedgerUnknown"),
+            })}
+          </p>
+        )}
+        {address && (
+          <button
+            type="button"
+            data-testid="history-clear-cache"
+            onClick={() => void clearHistoryCache()}
+            className="btn-ghost mt-2 text-xs"
+          >
+            {t("clearCache")}
+          </button>
+        )}
+
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-xs text-[var(--muted)]">
+            <span>{t("addressLabel")}</span>
+            <input
+              type="text"
+              inputMode="text"
+              spellCheck={false}
+              autoComplete="off"
+              aria-label={t("addressLabel")}
+              aria-invalid={addressError}
+              aria-describedby={addressError ? "history-address-error" : undefined}
+              placeholder={t("addressPlaceholder")}
+              data-testid="history-address-input"
+              value={addressInput}
+              onChange={(e) => handleAddressInputChange(e.target.value)}
+              className="w-full max-w-md rounded-lg border border-[var(--line)] bg-[#0a1020] px-3 py-1.5 text-sm text-[var(--fg)]"
+            />
+          </label>
+          {addressError && (
+            <p
+              id="history-address-error"
+              role="alert"
+              data-testid="history-address-error"
+              className="text-xs text-rose-400"
+            >
+              {t("invalidAddress")}
+            </p>
+          )}
+        </div>
       </header>
 
-      {!address ? (
+      {viewedAddress && (
+        <div
+          data-testid="history-readonly-banner"
+          role="status"
+          className="card flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
+        >
+          <span>
+            {t("viewingReadOnly", {
+              address: shortenAddress(viewedAddress),
+            })}
+          </span>
+          {address && (
+            <button
+              type="button"
+              data-testid="history-back-to-wallet"
+              onClick={handleBackToWallet}
+              className="btn-ghost text-xs"
+            >
+              {t("backToWallet")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {!effectiveAddress ? (
         <div
           data-testid="history-disconnected"
           className="card flex flex-col items-center justify-center p-12 text-center"
@@ -480,7 +728,7 @@ export default function History() {
                 type="button"
                 data-testid="history-export-csv"
                 onClick={() =>
-                  downloadHistoryCsv(filteredEvents, address, {
+                  downloadHistoryCsv(filteredEvents, effectiveAddress, {
                     asset: t("asset"),
                   })
                 }

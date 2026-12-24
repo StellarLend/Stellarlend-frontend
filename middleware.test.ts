@@ -3,6 +3,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { config, middleware } from "./middleware";
+import { nextConfig } from "./next.config.mjs";
+
+const DYNAMIC_OR_FRAMEWORK_HEADERS = new Set([
+  "content-security-policy",
+  "x-nonce",
+  "x-next-intl-locale",
+  "vary",
+  "set-cookie",
+  "location",
+  "content-language",
+]);
+
+function isDynamicOrFrameworkHeader(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    DYNAMIC_OR_FRAMEWORK_HEADERS.has(lower) ||
+    lower.startsWith("x-middleware-")
+  );
+}
 
 describe("middleware", () => {
   beforeEach(() => {
@@ -64,7 +83,7 @@ describe("middleware", () => {
     expect(pattern.test("/es/markets")).toBe(true);
   });
 
-  it("sets all five static security headers", () => {
+  it("sets the dynamic CSP and shared static security headers", () => {
     const req = new NextRequest("http://localhost/markets");
     const res = middleware(req);
 
@@ -72,7 +91,38 @@ describe("middleware", () => {
     expect(res.headers.get("X-Frame-Options")).toBe("DENY");
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(res.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
-    expect(res.headers.get("Permissions-Policy")).toBeTruthy();
+    expect(res.headers.get("Permissions-Policy")).toContain("browsing-topics=()");
+  });
+
+  it("emits the same static security headers as next.config.mjs", async () => {
+    const groups = await nextConfig.headers?.();
+    const route = groups?.find((group) => group.source === "/(.*)");
+    expect(route).toBeDefined();
+    if (!route) return;
+
+    const configHeaders = new Map(
+      route.headers.map(({ key, value }) => [key.toLowerCase(), value]),
+    );
+    const req = new NextRequest("http://localhost/markets");
+    const res = middleware(req);
+
+    for (const [key, value] of configHeaders) {
+      expect(res.headers.get(key), `middleware mismatch for ${key}`).toBe(value);
+    }
+
+    const middlewareStaticKeys = [...res.headers.keys()].filter(
+      (key) => !isDynamicOrFrameworkHeader(key),
+    );
+    for (const key of middlewareStaticKeys) {
+      const normalizedKey = key.toLowerCase();
+      expect(configHeaders.has(normalizedKey), `next.config.mjs missing ${key}`).toBe(true);
+      expect(configHeaders.get(normalizedKey), `next.config.mjs mismatch for ${key}`).toBe(
+        res.headers.get(key),
+      );
+    }
+    expect(middlewareStaticKeys.map((key) => key.toLowerCase()).sort()).toEqual(
+      [...configHeaders.keys()].sort(),
+    );
   });
 
   it("includes report-uri when NEXT_PUBLIC_CSP_REPORT_URI is set", () => {

@@ -20,20 +20,49 @@ export type ApiClientErrorCode =
 export class ApiClientError extends Error {
   readonly code: ApiClientErrorCode;
   readonly status?: number;
+  readonly retryAfterSec?: number;
   readonly cause?: unknown;
 
   constructor(
     code: ApiClientErrorCode,
     message: string,
-    options?: { status?: number; cause?: unknown },
+    options?: { status?: number; retryAfterSec?: number; cause?: unknown },
   ) {
     super(message);
     this.name = "ApiClientError";
     this.code = code;
     this.status = options?.status;
+    this.retryAfterSec =
+      options?.status === 429 ? options?.retryAfterSec : undefined;
     this.cause = options?.cause;
     Object.setPrototypeOf(this, ApiClientError.prototype);
   }
+}
+
+export function parseRetryAfter(
+  value: string | null,
+  now: number = Date.now(),
+): number | undefined {
+  if (value === null) return undefined;
+  const trimmed = value.trim();
+  if (trimmed === "") return undefined;
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  const timestamp = Date.parse(trimmed);
+  if (Number.isNaN(timestamp)) return undefined;
+  return Math.max(0, Math.ceil((timestamp - now) / 1000));
+}
+
+function responseErrorOptions(response: Response) {
+  return {
+    status: response.status,
+    ...(response.status === 429
+      ? {
+          retryAfterSec: parseRetryAfter(
+            response.headers.get("Retry-After"),
+          ),
+        }
+      : {}),
+  };
 }
 
 export interface ApiClientOptions {
@@ -106,7 +135,7 @@ async function requestJson<T>(
         throw new ApiClientError(
           "HTTP_ERROR",
           `HTTP ${response.status} ${response.statusText}`.trim(),
-          { status: response.status, cause: error },
+          { ...responseErrorOptions(response), cause: error },
         );
       }
       throw new ApiClientError(
@@ -122,13 +151,13 @@ async function requestJson<T>(
         throw new ApiClientError(
           parsedError.data.error.code,
           parsedError.data.error.message,
-          { status: response.status },
+          responseErrorOptions(response),
         );
       }
       throw new ApiClientError(
         "HTTP_ERROR",
         `HTTP ${response.status} ${response.statusText}`.trim(),
-        { status: response.status },
+        responseErrorOptions(response),
       );
     }
 

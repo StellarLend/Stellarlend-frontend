@@ -1,24 +1,34 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
 import { ConnectButton } from "@/components/wallet";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { MobileNav, type NavLink } from "@/components/mobile-nav";
 import { ProtocolStatusBanner } from "@/components/protocol-status";
 import { NetworkBanner } from "@/components/network-banner";
 
 export function Header() {
-  const locale = useLocale();
   const t = useTranslations("nav");
-  const marketsHref = locale === "es" ? "/es/markets" : "/markets";
-  const historyHref = locale === "es" ? "/es/history" : "/history";
-  const flashLoansHref = locale === "es" ? "/es/flash-loans" : "/flash-loans";
-  const ammHref = locale === "es" ? "/es/amm" : "/amm";
-  const governanceHref = locale === "es" ? "/es/governance" : "/governance";
-  const liquidateHref = locale === "es" ? "/es/liquidate" : "/liquidate";
-  const docsHref = locale === "es" ? "/es/docs" : "/docs";
-  const homeHref = locale === "es" ? "/es" : "/";
+  const vestingHref = locale === "es" ? "/es/vesting" : "/vesting";
+  const bridgeHref = locale === "es" ? "/es/bridge" : "/bridge";
+  const prefix = locale === "es" ? "/es" : "";
+  const links: NavLink[] = [
+    { key: "markets", href: `${prefix}/markets`, label: t("markets") },
+    { key: "history", href: `${prefix}/history`, label: t("history") },
+    { key: "flashLoans", href: `${prefix}/flash-loans`, label: t("flashLoans") },
+    { key: "liquidate", href: `${prefix}/liquidate`, label: t("liquidate") },
+    { key: "amm", href: `${prefix}/amm`, label: t("amm") },
+    { key: "governance", href: `${prefix}/governance`, label: t("governance") },
+    { key: "docs", href: `${prefix}/docs`, label: t("docs") },
+    {
+      key: "github",
+      href: "https://github.com/StellarLend/Stellarlend-frontend",
+      label: t("github"),
+      external: true,
+    },
+  ];
 
   return (
     <>
@@ -32,25 +42,27 @@ export function Header() {
       <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg)]/85 backdrop-blur">
 
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-2 px-4 py-3 sm:flex-nowrap sm:justify-between sm:gap-4">
-        <Link href={homeHref} className="shrink-0 text-lg font-bold">
+        <Link href="/" className="shrink-0 text-lg font-bold">
           <span className="grad">{t("brand")}</span>Lend
         </Link>
         <nav
           aria-label="Main navigation"
-          className="order-3 flex w-full min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pb-1 text-xs mut sm:order-none sm:w-auto sm:flex-1 sm:justify-center sm:gap-5 sm:overflow-visible sm:pb-0 sm:text-sm"
+          className="hidden w-full min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pb-1 text-xs mut sm:order-none sm:flex sm:w-auto sm:flex-1 sm:justify-center sm:gap-5 sm:overflow-visible sm:pb-0 sm:text-sm"
         >
-          <Link href={marketsHref} className="hover:text-white">{t("markets")}</Link>
-          <Link href={historyHref} className="hover:text-white">{t("history")}</Link>
-          <Link href={flashLoansHref} className="hover:text-white">{t("flashLoans")}</Link>
-          <Link href={liquidateHref} className="hover:text-white">{t("liquidate")}</Link>
-          <Link href={ammHref} className="hover:text-white">{t("amm")}</Link>
-          <Link href={governanceHref} className="hover:text-white">{t("governance")}</Link>
-          <Link href={docsHref} className="hover:text-white">{t("docs")}</Link>
-          <a href="https://github.com/StellarLend/Stellarlend-frontend" className="hidden hover:text-white sm:inline">
-            {t("github")}
-          </a>
+          {links.map((link) =>
+            link.external ? (
+              <a key={link.key} href={link.href} className="hidden hover:text-white sm:inline">
+                {link.label}
+              </a>
+            ) : (
+              <Link key={link.key} href={link.href} className="hover:text-white">
+                {link.label}
+              </Link>
+            ),
+          )}
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <MobileNav links={links} />
           <LocaleSwitcher />
           <ConnectButton />
         </div>

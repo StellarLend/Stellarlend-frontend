@@ -18,11 +18,16 @@ import messages from "@/messages/en.json";
 const mocks = vi.hoisted(() => ({
   // wallet
   walletAddress: null as string | null,
+  signTransaction: vi.fn(),
   // liquidation lib
   getBorrowerPosition: vi.fn(),
   getLiquidationParams: vi.fn(),
   isPositionLiquidatable: vi.fn(),
   previewLiquidation: vi.fn(),
+  submitLiquidation: vi.fn(),
+  // oracle lib / guard
+  getReferenceTime: vi.fn(),
+  evaluateOracleGuard: vi.fn(),
   // tx lib
   executeLiquidation: vi.fn(),
 }));
@@ -30,7 +35,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/components/wallet", () => ({
   useWallet: () => ({
     address: mocks.walletAddress,
-    signTransaction: vi.fn(),
+    signTransaction: mocks.signTransaction,
     connect: vi.fn(),
     disconnect: vi.fn(),
     balance: null,
@@ -47,8 +52,23 @@ vi.mock("@/lib/liquidation", async (importOriginal) => {
     getLiquidationParams: mocks.getLiquidationParams,
     isPositionLiquidatable: mocks.isPositionLiquidatable,
     previewLiquidation: mocks.previewLiquidation,
+    submitLiquidation: mocks.submitLiquidation,
   };
 });
+
+vi.mock("@/lib/oracle", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/oracle")>();
+  return {
+    ...actual,
+    getReferenceTime: mocks.getReferenceTime,
+  };
+});
+
+vi.mock("@/hooks/use-oracle-guard", () => ({
+  useOracleGuard: () => ({
+    evaluate: mocks.evaluateOracleGuard,
+  }),
+}));
 
 vi.mock("@/lib/tx", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/tx")>();
@@ -63,7 +83,10 @@ vi.mock("@/lib/config", () => ({
     rpc: "https://rpc.example.com",
     networkPassphrase: "Test SDF Network ; September 2015",
     lendingId: "",
-    marketAssets: {},
+    marketAssets: {
+      USDC: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+      XLM: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4",
+    },
   },
   txExplorer: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
   explorer: { tx: (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}` },
@@ -141,6 +164,18 @@ beforeEach(() => {
   mocks.previewLiquidation.mockReturnValue({
     actualRepay: 3_000_000n,
     seizedEstimate: 3_315_000n,
+  });
+  mocks.submitLiquidation.mockResolvedValue({ hash: "abc123", status: "confirmed" });
+  mocks.getReferenceTime.mockResolvedValue({
+    timeSeconds: 1_700_000_000,
+    source: "ledger",
+  });
+  mocks.evaluateOracleGuard.mockReturnValue({
+    status: "fresh",
+    reason: null,
+    blocked: false,
+    warning: false,
+    affectedAssetId: null,
   });
   mocks.executeLiquidation.mockResolvedValue({ hash: "abc123", status: "success" });
 });
@@ -344,16 +379,29 @@ describe("submission flow", () => {
     fireEvent.click(screen.getByRole("button", { name: /liquidate/i }));
   }
 
-  it("renders a tx-hash explorer link after a successful submission", async () => {
+  it("renders a tx-hash explorer link after a successful submission and refetches position", async () => {
     await setupAndSubmit();
 
     const link = await screen.findByTestId("explorer-link");
     expect(link).toHaveAttribute("href", expect.stringContaining("abc123"));
     expect(screen.getByText(/liquidation submitted/i)).toBeInTheDocument();
+    expect(mocks.submitLiquidation).toHaveBeenCalledWith(
+      {
+        liquidator: WALLET_ADDRESS,
+        borrower: VALID_BORROWER,
+        debtAsset: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+        collateralAsset: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4",
+        amount: 3_000_000n,
+      },
+      mocks.signTransaction,
+    );
+    await waitFor(() =>
+      expect(mocks.getBorrowerPosition).toHaveBeenCalledTimes(2),
+    );
   });
 
-  it("renders a localised error message when executeLiquidation rejects", async () => {
-    mocks.executeLiquidation.mockRejectedValue(new Error("HostError: position healthy"));
+  it("renders a localised error message when submitLiquidation rejects", async () => {
+    mocks.submitLiquidation.mockRejectedValue(new Error("HostError: Error(Contract, #1011)"));
     await setupAndSubmit();
 
     expect(
@@ -361,6 +409,144 @@ describe("submission flow", () => {
     ).toBeInTheDocument();
     // decodeContractError should produce a user-readable message
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});
+
+// ----- Grace period -----
+
+describe("liquidation grace period", () => {
+  const nowSeconds = 1_700_000_000;
+
+  beforeEach(() => {
+    mocks.getReferenceTime.mockResolvedValue({
+      timeSeconds: nowSeconds,
+      source: "ledger",
+    });
+  });
+
+  it("shows a countdown and disables liquidation while inside the grace window", async () => {
+    mocks.getBorrowerPosition.mockResolvedValue({
+      ...defaultPosition,
+      lastUpdateTimestamp: nowSeconds - 60,
+    });
+    mocks.getLiquidationParams.mockResolvedValue({
+      ...defaultParams,
+      gracePeriodSeconds: 300,
+    });
+    mocks.isPositionLiquidatable.mockReturnValue({
+      liquidatable: false,
+      reason: "Position is in grace period",
+    });
+
+    renderPanel();
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: VALID_BORROWER } });
+    fireEvent.click(screen.getByRole("button", { name: /look up/i }));
+
+    expect(await screen.findByText(/4:00/)).toBeInTheDocument();
+    expect(screen.getByText(messages.liquidate.gracePeriodBlocked)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^liquidate$/i }),
+    ).toBeDisabled();
+  });
+
+  it("does not show a countdown when there is no unhealthy timestamp", async () => {
+    mocks.getBorrowerPosition.mockResolvedValue({
+      ...defaultPosition,
+      lastUpdateTimestamp: 0,
+    });
+    mocks.getLiquidationParams.mockResolvedValue({
+      ...defaultParams,
+      gracePeriodSeconds: 300,
+    });
+
+    renderPanel();
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: VALID_BORROWER } });
+    fireEvent.click(screen.getByRole("button", { name: /look up/i }));
+
+    await screen.findByLabelText(/repay amount/i);
+    expect(screen.queryByText(/grace period/i)).toBeNull();
+  });
+
+  it("enables liquidation when the grace period has elapsed and oracle is fresh", async () => {
+    mocks.getBorrowerPosition.mockResolvedValue({
+      ...defaultPosition,
+      lastUpdateTimestamp: nowSeconds - 400,
+    });
+    mocks.getLiquidationParams.mockResolvedValue({
+      ...defaultParams,
+      gracePeriodSeconds: 300,
+    });
+
+    renderPanel();
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: VALID_BORROWER } });
+    fireEvent.click(screen.getByRole("button", { name: /look up/i }));
+
+    const repayInput = await screen.findByLabelText(/repay amount/i);
+    fireEvent.change(repayInput, { target: { value: "0.3" } });
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^liquidate$/i }),
+      ).not.toBeDisabled(),
+    );
+    expect(screen.queryByText(/grace period/i)).toBeNull();
+  });
+});
+
+// ----- Oracle guard -----
+
+describe("oracle staleness gating", () => {
+  it("disables liquidation and shows a stale message when the oracle is stale", async () => {
+    mocks.evaluateOracleGuard.mockReturnValue({
+      status: "stale",
+      reason: "stale",
+      blocked: true,
+      warning: false,
+      affectedAssetId: "asset-a",
+    });
+
+    renderPanel();
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: VALID_BORROWER } });
+    fireEvent.click(screen.getByRole("button", { name: /look up/i }));
+
+    const repayInput = await screen.findByLabelText(/repay amount/i);
+    fireEvent.change(repayInput, { target: { value: "0.3" } });
+
+    expect(
+      await screen.findByText(messages.liquidate.oracleStale),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^liquidate$/i }),
+    ).toBeDisabled();
+  });
+
+  it("disables liquidation and shows a missing message when either oracle price is missing", async () => {
+    mocks.evaluateOracleGuard.mockReturnValue({
+      status: "missing",
+      reason: "missing",
+      blocked: true,
+      warning: false,
+      affectedAssetId: "asset-a",
+    });
+
+    renderPanel();
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: VALID_BORROWER } });
+    fireEvent.click(screen.getByRole("button", { name: /look up/i }));
+
+    const repayInput = await screen.findByLabelText(/repay amount/i);
+    fireEvent.change(repayInput, { target: { value: "0.3" } });
+
+    expect(
+      await screen.findByText(messages.liquidate.oracleMissing),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^liquidate$/i }),
+    ).toBeDisabled();
   });
 });
 

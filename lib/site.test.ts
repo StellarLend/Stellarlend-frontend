@@ -30,6 +30,21 @@ describe("site metadata URLs", () => {
     });
   });
 
+  it("includes English and Spanish bridge URLs with hreflang alternates", () => {
+    const entries = getSitemapEntries("https://example.com/");
+    const englishBridge = entries.find((entry) => entry.url === "https://example.com/bridge");
+    const spanishBridge = entries.find((entry) => entry.url === "https://example.com/es/bridge");
+
+    expect(englishBridge?.alternates.languages).toEqual({
+      en: "https://example.com/bridge",
+      es: "https://example.com/es/bridge",
+    });
+    expect(spanishBridge?.alternates.languages).toEqual({
+      en: "https://example.com/bridge",
+      es: "https://example.com/es/bridge",
+    });
+  });
+
   it("excludes admin and API routes", () => {
     const urls = getSitemapEntries().map((entry) => entry.url);
 
@@ -86,20 +101,13 @@ describe("buildMetadata", () => {
         locale: locale === "es" ? "es_ES" : "en_US",
         alternateLocale: [locale === "es" ? "en_US" : "es_ES"],
       });
-      expect(metadata.openGraph).toHaveProperty("images", [
-        {
-          url: "https://example.com/images/herogradient.png",
-          width: 2880,
-          height: 1042,
-          alt: title,
-        },
-      ]);
+      expect(metadata.openGraph).not.toHaveProperty("images");
       expect(metadata.twitter).toEqual({
         card: "summary_large_image",
         title,
         description,
-        images: ["https://example.com/images/herogradient.png"],
       });
+      expect(JSON.stringify(metadata)).not.toContain("herogradient.png");
     },
   );
 
