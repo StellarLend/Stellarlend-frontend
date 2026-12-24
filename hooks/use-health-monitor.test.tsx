@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as crossAssetLib from "@/lib/cross-asset";
 import * as healthLib from "@/lib/health";
 import enMessages from "@/messages/en.json";
 import esMessages from "@/messages/es.json";
@@ -26,7 +27,13 @@ vi.mock("@/lib/health", async (importOriginal) => {
   return { ...actual, getHealthFactor: vi.fn() };
 });
 
+vi.mock("@/lib/cross-asset", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/cross-asset")>();
+  return { ...actual, readCrossPositionSummary: vi.fn() };
+});
+
 const mockHealth = vi.mocked(healthLib.getHealthFactor);
+const mockCrossSummary = vi.mocked(crossAssetLib.readCrossPositionSummary);
 const USER = "GTESTUSER";
 const at = (n: number) => healthLib.decodeHealthFactor(BigInt(n));
 
@@ -59,6 +66,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   window.localStorage.clear();
   mockHealth.mockReset();
+  mockCrossSummary.mockReset();
+  mockCrossSummary.mockRejectedValue(new Error("unconfigured"));
   notified.mockClear();
   FakeNotification.permission = "granted";
   vi.stubGlobal("Notification", FakeNotification);
@@ -228,5 +237,43 @@ describe("useHealthMonitor notifications", () => {
     expect(error).toBe(healthLib.validateThresholds({ warning: 1.2, danger: 1.5 }));
     expect(error).toBeTruthy();
     expect(result.current.thresholds).toEqual(before);
+  });
+});
+
+describe("useHealthMonitor cross-asset preference", () => {
+  it("prefers aggregate cross-asset health factor when totalDebtUsd > 0", async () => {
+    mockCrossSummary.mockResolvedValue({
+      totalCollateralUsd: 1_000_0000000n,
+      totalDebtUsd: 400_0000000n,
+      healthFactor: 11500n, // 1.15 -> danger
+    });
+    mockHealth.mockResolvedValue(at(25000)); // 2.50 -> safe (should not be used)
+
+    const { result } = renderMonitor();
+    await tick(0);
+
+    expect(mockCrossSummary).toHaveBeenCalledWith(USER);
+    expect(mockHealth).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("ok");
+    expect(result.current.health).toEqual({ value: 1.15, status: "ok" });
+    expect(result.current.level).toBe("danger");
+  });
+
+  it("falls back to single-asset getHealthFactor when cross-asset totalDebtUsd is 0", async () => {
+    mockCrossSummary.mockResolvedValue({
+      totalCollateralUsd: 1_000_0000000n,
+      totalDebtUsd: 0n,
+      healthFactor: 100_000_000n,
+    });
+    mockHealth.mockResolvedValue(at(13500)); // 1.35 -> warning
+
+    const { result } = renderMonitor();
+    await tick(0);
+
+    expect(mockCrossSummary).toHaveBeenCalledWith(USER);
+    expect(mockHealth).toHaveBeenCalledWith(USER);
+    expect(result.current.status).toBe("ok");
+    expect(result.current.health).toEqual({ value: 1.35, status: "ok" });
+    expect(result.current.level).toBe("warning");
   });
 });

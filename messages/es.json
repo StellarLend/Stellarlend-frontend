@@ -931,6 +931,15 @@
     "noPositions": "Aporta o toma prestado un activo para ver el desglose de riesgo de tu portafolio.",
     "priceShock": "Choque de precio del colateral",
     "reset": "Restablecer",
+    "summary": {
+      "totalCollateral": "Colateral total",
+      "totalDebt": "Deuda total",
+      "borrowCapacity": "Capacidad de préstamo"
+    },
+    "source": {
+      "chain": "En cadena",
+      "demo": "Demo"
+    },
     "columns": {
       "asset": "Activo",
       "supplied": "Aportado",

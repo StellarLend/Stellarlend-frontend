@@ -943,7 +943,11 @@ function MarketsAppInner() {
         </div>
       </Card>
 
-      <PortfolioRisk ledger={marketPositions as Ledger} markets={activeMarkets} />
+      <PortfolioRisk
+        ledger={marketPositions as Ledger}
+        markets={activeMarkets}
+        address={address}
+      />
 
       {/* Search, sort, and position filter controls */}
       <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
