@@ -1,3 +1,10 @@
+/**
+ * Unified read-only Soroban entry points.
+ *
+ * Use `simulateRead` when callers need the native value, ScVal, ledger, or
+ * per-call RPC options. Use `simulateContractRead` when only the native value
+ * from a simple contract call is needed.
+ */
 import {
   Account,
   BASE_FEE,
@@ -72,7 +79,7 @@ export interface SimulateReadOutput<T = unknown> {
   latestLedger: number;
 }
 
-function createRpcServer(rpcUrl: string, customServer?: rpc.Server): rpc.Server {
+export function getRpcServer(customServer?: rpc.Server, rpcUrl?: string): rpc.Server {
   if (customServer) {
     return customServer;
   }
@@ -242,7 +249,7 @@ export async function simulateRead<T = unknown>({
 
   const resolvedRpcUrl = rpcUrl || getSorobanRpcUrl();
   const resolvedPassphrase = passphrase || getNetworkPassphrase();
-  const server = createRpcServer(resolvedRpcUrl, rpcServer);
+  const server = getRpcServer(rpcServer, resolvedRpcUrl);
   const source = new Account(SIMULATION_SOURCE_ACCOUNT, "0");
 
   const tx = new TransactionBuilder(source, {

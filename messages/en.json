@@ -2,6 +2,8 @@
   "nav": {
     "brand": "Stellar",
     "skipToContent": "Skip to content",
+    "mainNavigation": "Main navigation",
+    "mobileNavigation": "Mobile navigation",
     "menu": "Menu",
     "markets": "Markets",
     "history": "History",
@@ -132,6 +134,8 @@
     "totalSupplied": "Total supplied",
     "yourPosition": "Your position",
     "trade": "Trade",
+    "tradeFallbackTitle": "Trade",
+    "closeTradePanel": "Close trade panel",
     "tradeAriaLabel": "Trade {symbol}",
     "addTrustline": "Add trustline",
     "addingTrustline": "Adding trustline...",
@@ -470,6 +474,7 @@
   "footer": {
     "notice": "StellarLend runs on Stellar testnet. No real funds. Not financial advice.",
     "github": "GitHub repo",
+    "contracts": "Contracts",
     "liveSite": "Live site"
   },
   "flashLoans": {
@@ -934,6 +939,15 @@
     "noPositions": "Supply or borrow an asset to view your portfolio risk breakdown.",
     "priceShock": "Collateral price shock",
     "reset": "Reset",
+    "summary": {
+      "totalCollateral": "Total collateral",
+      "totalDebt": "Total debt",
+      "borrowCapacity": "Borrow capacity"
+    },
+    "source": {
+      "chain": "On-chain",
+      "demo": "Demo"
+    },
     "columns": {
       "asset": "Asset",
       "supplied": "Supplied",
@@ -950,6 +964,7 @@
     "notApplicable": "-"
   },
   "txToasts": {
+    "regionLabel": "Transaction notifications",
     "pending": "{action} of {symbol} pending…",
     "confirmed": "{action} of {symbol} confirmed.",
     "cancelled": "{action} of {symbol} cancelled.",
@@ -1120,6 +1135,9 @@
     "approvedCheck": "Approved ✓",
     "approve": "Approve",
     "execute": "Execute",
+    "revokeApproval": "Revoke approval",
+    "expireProposal": "Expire proposal",
+    "executionDelayCountdown": "Executable at ledger {ledger}: {ledgers} ledgers remaining (about {seconds} seconds).",
     "cancel": "Cancel",
     "confirmActionTitle": "Confirm {action} Proposal #{id}",
     "proposer": "Proposer:",
@@ -1178,6 +1196,8 @@
     "quorumApprovals": "Quorum Approvals",
     "signersApproved": "{count} / {total} signers approved",
     "expiry": "Expiry",
+    "executionDelay": "Execution delay",
+    "executionDelayValue": "{count, plural, =1 {1 ledger} other {# ledgers}}",
     "wallClockEstimate": "Wall-clock estimate: ",
     "proposalNonce": "Proposal Nonce",
     "creationSignerSetHash": "Creation Signer Set Hash",
@@ -1185,7 +1205,7 @@
     "currentApprovers": "Current Approvers ({count})",
     "noApprovalsRegistered": "No approvals registered yet for this proposal.",
     "signerActions": "Signer Actions",
-    "signerActionsDesc": "Signers can approve, execute (when quorum reached), or cancel this proposal using connected Freighter wallet.",
+    "signerActionsDesc": "Signers can approve or revoke their approval, execute after quorum and any timelock, cancel, or expire proposals after their expiry ledger.",
     "createProposal": "Create Proposal",
     "createProposalDesc": "Build, preview, and sign a new multisig governance proposal.",
     "actionType": "Action Type",
@@ -1201,16 +1221,24 @@
       "status": {
         "simulating": "Simulating transaction and cross-checking domain binding...",
         "approved": "Proposal approval confirmed on Stellar!",
+        "revoking": "Revoking proposal approval on Soroban...",
+        "revoked": "Proposal approval revoked.",
+        "expiring": "Expiring proposal on Soroban...",
+        "expired": "Proposal expired.",
         "executing": "Executing proposal on Soroban...",
         "executed": "Proposal successfully executed!",
         "cancelling": "Cancelling proposal on Soroban...",
         "cancelled": "Proposal cancelled.",
         "batchSubmitting": "Submitting atomic batch execution to Soroban...",
-        "batchExecuted": "Successfully executed batch of {count, plural, =1 {1 proposal} other {# proposals}} atomically!"
+        "batchExecuted": "Successfully executed batch of {count, plural, =1 {1 proposal} other {# proposals}} atomically!",
+        "batchSkipped": "Skipped proposals {ids} because their execution delay has not elapsed."
       },
       "titles": {
         "approve": "Approve proposal",
         "execute": "Execute proposal",
+        "revoke": "Revoke your approval",
+        "expire": "Expire this proposal",
+        "executionDelay": "Proposal is waiting for its execution delay",
         "cancel": "Cancel proposal",
         "quorumRequired": "Proposal must reach quorum before execution",
         "alreadyApproved": "Connected wallet already approved this proposal",

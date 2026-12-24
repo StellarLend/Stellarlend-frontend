@@ -1,11 +1,5 @@
-import {
-  Account,
-  Operation,
-  scValToNative,
-  TransactionBuilder,
-  xdr,
-} from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { simulateRead } from "@/lib/soroban-read";
 
 export interface ProtocolMetrics {
   totalSupply: bigint;
@@ -29,8 +23,6 @@ export interface GetProtocolMetricsOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 8_000;
-const DUMMY_SOURCE_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
-
 let lastLoggedError: string | null = null;
 
 function logRpcErrorOnce(error: unknown) {
@@ -43,7 +35,7 @@ function logRpcErrorOnce(error: unknown) {
 
 /**
  * Fetch get_protocol_metrics from the deployed lending contract.
- * Uses a throwaway source account and simulateTransaction on Soroban RPC (read-only, no signing, no fees).
+ * Uses the shared throwaway source account for read-only Soroban simulation.
  * Returns null if contractId is unset or simulation fails/times out, logging the error once.
  */
 export async function getProtocolMetrics(
@@ -57,75 +49,19 @@ export async function getProtocolMetrics(
     return null;
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
   try {
-    const tx = new TransactionBuilder(
-      new Account(DUMMY_SOURCE_ACCOUNT, "0"),
-      {
-        fee: "100",
-        networkPassphrase: config.networkPassphrase || "Test SDF Network ; September 2015",
-      }
-    )
-      .addOperation(
-        Operation.invokeContractFunction({
-          contract: contractId,
-          function: "get_protocol_metrics",
-          args: [],
-        })
-      )
-      .setTimeout(30)
-      .build();
-
-    const response = await fetch(rpcUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "simulateTransaction",
-        params: [tx.toXDR()],
-      }),
-      signal: controller.signal,
+    const { native } = await simulateRead<Record<string, unknown>>({
+      contractId,
+      method: "get_protocol_metrics",
+      rpcUrl,
+      passphrase:
+        config.networkPassphrase || "Test SDF Network ; September 2015",
+      timeoutMs,
     });
-
-    if (!response.ok) {
-      throw new Error(`RPC HTTP error: ${response.status} ${response.statusText}`);
-    }
-
-    const json = (await response.json()) as {
-      result?: {
-        retval?: string;
-        error?: string;
-      };
-      error?: {
-        message?: string;
-        code?: number;
-      };
-    };
-
-    if (json.error) {
-      throw new Error(json.error.message || `RPC error code ${json.error.code}`);
-    }
-
-    if (json.result?.error) {
-      throw new Error(`Simulation error: ${json.result.error}`);
-    }
-
-    if (!json.result?.retval) {
-      throw new Error("Simulation returned no retval");
-    }
-
-    const scVal = xdr.ScVal.fromXDR(json.result.retval, "base64");
-    const native = scValToNative(scVal) as Record<string, unknown>;
-
     return decodeProtocolMetricsScVal(native);
   } catch (err: unknown) {
     logRpcErrorOnce(err);
     return null;
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 

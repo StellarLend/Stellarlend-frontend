@@ -273,6 +273,7 @@ function TxToast({
  * Mount this once, ideally just inside the layout's main wrapper.
  */
 export function TxToastRegion() {
+  const t = useTranslations("txToasts");
   const { toasts, dismiss } = useTxToasts();
 
   return (
@@ -280,7 +281,7 @@ export function TxToastRegion() {
       role="region"
       aria-live="polite"
       aria-atomic="false"
-      aria-label="Transaction notifications"
+      aria-label={t("regionLabel")}
       aria-relevant="additions removals"
       className="pointer-events-none fixed bottom-5 right-4 z-50 flex w-80 flex-col gap-2 sm:right-6"
     >

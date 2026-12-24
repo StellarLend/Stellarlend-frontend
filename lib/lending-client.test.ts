@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@stellar/stellar-sdk", () => {
+  class Account {
+    constructor(_address: string, _sequence: string) {}
+  }
   class Address {
     constructor(private readonly value: string) {}
     toScVal() { return { address: this.value }; }
@@ -60,6 +63,7 @@ vi.mock("@stellar/stellar-sdk", () => {
     },
   };
   return {
+    Account,
     Address,
     BASE_FEE: "100",
     Contract,
@@ -78,6 +82,13 @@ vi.mock("@/lib/config", () => ({
     lendingId: "CC4A6A46O2KQA7KEMOFK3TQ4YRSLCJ4ZP26SQWXIKNF4DTEX3BOL2HF6",
     networkPassphrase: "testnet-passphrase",
   },
+}));
+
+// isContractId uses StrKey checksum validation which the stellar-sdk mock does not
+// provide.  Stub it to return true for any non-empty string so the
+// isOnChainConfigured() guard doesn't block tests.
+vi.mock("@/lib/stellar-address", () => ({
+  isContractId: (id: string | null | undefined) => Boolean(id),
 }));
 
 import {
@@ -224,5 +235,43 @@ describe("lending client", () => {
     expect(result.status).toBe("timeout");
     expect(result.hash).toBe("test-hash");
     expect(mocks.sendTransaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("submitLendingAction – classifySendResult integration", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    mocks.operations.length = 0;
+    mocks.simulationError = "";
+    mocks.signResult = "signed-xdr";
+    mocks.signTransaction.mockReset().mockImplementation(async () => mocks.signResult);
+    mocks.transactionResult = "SUCCESS";
+  });
+
+  it("TRY_AGAIN_LATER returns failed immediately without polling getTransaction", async () => {
+    mocks.sendTransaction.mockResolvedValueOnce({ hash: "busy-hash", status: "TRY_AGAIN_LATER" });
+    const result = await submitLendingAction(
+      "GUSER",
+      "deposit",
+      10_000_000n,
+      { signTransaction: mocks.signTransaction, networkPassphrase: "testnet-passphrase" },
+    );
+    expect(result.status).toBe("failed");
+    // getTransaction must NOT have been called
+    // (the mock server's getTransaction would return SUCCESS, so if it were called the status would be "confirmed")
+    expect(result.hash).toBeNull();
+  });
+
+  it("DUPLICATE polls the existing hash and confirms successfully", async () => {
+    mocks.sendTransaction.mockResolvedValueOnce({ hash: "dup-hash", status: "DUPLICATE" });
+    mocks.transactionResult = "SUCCESS";
+    const result = await submitLendingAction(
+      "GUSER",
+      "deposit",
+      10_000_000n,
+      { signTransaction: mocks.signTransaction, networkPassphrase: "testnet-passphrase" },
+    );
+    expect(result.status).toBe("confirmed");
+    expect(result.hash).toBe("dup-hash");
   });
 });

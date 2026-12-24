@@ -1,17 +1,13 @@
 import {
-  Account,
   Address,
-  BASE_FEE,
-  Contract,
   rpc,
-  scValToNative,
-  TransactionBuilder,
   type xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { isAccountId, isContractId } from "@/lib/stellar-address";
 import { MARKETS } from "@/lib/markets";
 import { ORACLE_PRICE_DECIMALS, STROOP_SCALE } from "@/lib/units";
+import { simulateRead } from "@/lib/soroban-read";
 import { ContractNotConfiguredError, UpstreamRpcError } from "./errors";
 import { getSorobanServer } from "@/lib/rpc";
 
@@ -23,17 +19,6 @@ function priceToOracleUnits(price: number): bigint {
     BigInt(fraction.padEnd(ORACLE_PRICE_DECIMALS, "0"))
   );
 }
-
-/**
- * Public, read-only source account used to build Soroban simulations.
- *
- * This is intentionally a constant rather than a request parameter: accepting
- * a caller-supplied source or RPC URL would create an SSRF surface.
- */
-const SIMULATION_SOURCE =
-  "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
-
-const SIMULATION_TIMEOUT_SECONDS = 30;
 
 export interface ProtocolMetrics {
   totalSupply: bigint;
@@ -114,32 +99,15 @@ async function simulate(
   method: string,
   args: xdr.ScVal[] = [],
 ): Promise<unknown> {
-  const transaction = new TransactionBuilder(
-    new Account(SIMULATION_SOURCE, "0"),
-    {
-      fee: BASE_FEE,
-      networkPassphrase: config.networkPassphrase,
-    },
-  )
-    .addOperation(new Contract(contractId).call(method, ...args))
-    .setTimeout(SIMULATION_TIMEOUT_SECONDS)
-    .build();
-
-  let result: Awaited<ReturnType<rpc.Server["simulateTransaction"]>>;
-  try {
-    result = await server.simulateTransaction(transaction);
-  } catch {
-    throw new UpstreamRpcError("Soroban RPC request failed");
-  }
-
-  if (rpc.Api.isSimulationError(result)) {
-    throw new UpstreamRpcError("Soroban RPC returned a simulation error");
-  }
-  if (!result.result) {
-    throw new UpstreamRpcError("Soroban RPC returned no result");
-  }
-
-  return scValToNative(result.result.retval);
+  const { native } = await simulateRead({
+    contractId,
+    method,
+    args,
+    rpcServer: server,
+    rpcUrl: config.rpc,
+    passphrase: config.networkPassphrase,
+  });
+  return native;
 }
 
 function toBigInt(value: unknown, field: string): bigint {

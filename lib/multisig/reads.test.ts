@@ -85,6 +85,9 @@ describe("Multisig Reads & Discovery", () => {
               )
             );
           }
+          if (func === "get_execution_delay") {
+            return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(10)));
+          }
           return Promise.reject(new Error(`Unexpected function: ${func}`));
         }),
         getLatestLedger: vi.fn().mockResolvedValue({
@@ -100,6 +103,7 @@ describe("Multisig Reads & Discovery", () => {
       expect(overview?.signers).toEqual([signer1, signer2]);
       expect(overview?.signerSetHash).toBe(currentSignerSetHash);
       expect(overview?.currentLedger).toBe(1250000);
+      expect(overview?.executionDelay).toBe(10);
     });
 
     it("returns null when contractId is empty without making any RPC calls", async () => {
@@ -112,6 +116,78 @@ describe("Multisig Reads & Discovery", () => {
       expect(overview).toBeNull();
       expect(mockRpcServer.simulateTransaction).not.toHaveBeenCalled();
       expect(mockRpcServer.getLatestLedger).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("getProposalDetail execution timing", () => {
+    it("returns executable ledger, execution delay, and current ledger", async () => {
+      const proposal = xdr.ScVal.scvMap([
+        new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("id"), val: xdr.ScVal.scvU32(7) }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("proposer"),
+          val: xdr.ScVal.scvString(signer1),
+        }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("action"),
+          val: xdr.ScVal.scvVec([
+            xdr.ScVal.scvSymbol("SetThreshold"),
+            xdr.ScVal.scvU32(2),
+          ]),
+        }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("payload_hash"),
+          val: xdr.ScVal.scvBytes(Buffer.from("00".repeat(32), "hex")),
+        }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("approvals"),
+          val: xdr.ScVal.scvVec([]),
+        }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("status"),
+          val: xdr.ScVal.scvSymbol("Active"),
+        }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("expires_at"),
+          val: xdr.ScVal.scvU32(1300000),
+        }),
+      ]);
+      const mockRpcServer = {
+        simulateTransaction: vi.fn().mockImplementation((tx) => {
+          const { function: method } = getInvokeContractOperation(tx);
+          if (method === "get_proposal") {
+            return Promise.resolve(createMockSimulationResponse(proposal));
+          }
+          if (method === "get_proposal_signer_set_hash") {
+            return Promise.resolve(
+              createMockSimulationResponse(
+                xdr.ScVal.scvBytes(Buffer.from(currentSignerSetHash, "hex"))
+              )
+            );
+          }
+          if (method === "get_proposal_nonce") {
+            return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(4)));
+          }
+          if (method === "get_executable_at") {
+            return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(1234510)));
+          }
+          if (method === "get_execution_delay") {
+            return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(10)));
+          }
+          return Promise.reject(new Error(`Unexpected function: ${method}`));
+        }),
+      } as any;
+
+      const detail = await getProposalDetail(7, contractId, mockRpcServer, {
+        threshold: 2,
+        signers: [signer1, signer2],
+        signerSetHash: currentSignerSetHash,
+        currentLedger: 1234500,
+        executionDelay: 10,
+      });
+
+      expect(detail?.executableAt).toBe(1234510);
+      expect(detail?.executionDelay).toBe(10);
+      expect(detail?.currentLedger).toBe(1234500);
     });
   });
 
@@ -270,6 +346,12 @@ describe("Multisig Reads & Discovery", () => {
         if (func === "get_proposal_nonce") {
           return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(1)));
         }
+        if (func === "get_executable_at") {
+          return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(0)));
+        }
+        if (func === "get_execution_delay") {
+          return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(0)));
+        }
         if (func === "get_proposal") {
           const id = args[0].u32;
           if (missingIds.includes(id)) {
@@ -394,6 +476,12 @@ describe("Multisig Reads & Discovery", () => {
               )
             );
           }
+          if (func === "get_execution_delay") {
+            return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(0)));
+          }
+          if (func === "get_executable_at") {
+            return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(0)));
+          }
           if (func === "get_proposal") {
             const id = getU32Arg(args[0]);
             if (id === 1) {
@@ -499,6 +587,12 @@ describe("Multisig Reads & Discovery", () => {
                 xdr.ScVal.scvBytes(Buffer.from(currentSignerSetHash, "hex"))
               )
             );
+          }
+          if (func === "get_execution_delay") {
+            return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(0)));
+          }
+          if (func === "get_executable_at") {
+            return Promise.resolve(createMockSimulationResponse(xdr.ScVal.scvU32(0)));
           }
           if (func === "get_proposal") {
             const id = getU32Arg(args[0]);

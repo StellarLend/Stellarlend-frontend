@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
   ApiErrorBodySchema,
+  MarketsResponseSchema,
   PositionResponseSchema,
   ProtocolResponseSchema,
   type ApiErrorCode,
+  type MarketsResponse,
   type PositionResponse,
   type ProtocolResponse,
 } from "./schema";
@@ -193,4 +195,10 @@ export function fetchPosition(
     PositionResponseSchema,
     options,
   );
+}
+
+export function fetchMarkets(
+  options?: ApiClientOptions,
+): Promise<MarketsResponse> {
+  return requestJson("/api/v1/markets", MarketsResponseSchema, options);
 }

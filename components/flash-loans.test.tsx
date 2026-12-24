@@ -17,6 +17,12 @@ const mockEvents = vi.hoisted(() => ({
   fetchFlashLoanParams: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => window.location.pathname,
+}));
+
 vi.mock("@/lib/flash-events", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/flash-events")>();
   return {

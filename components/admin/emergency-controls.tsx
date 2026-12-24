@@ -312,7 +312,7 @@ export function EmergencyControls({
 
       {/* Feedback Messages */}
       {actionError && (
-        <div className="p-4 rounded-lg bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-start gap-3">
+        <div role="alert" className="p-4 rounded-lg bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-start gap-3">
           <span className="font-bold">{"Error:"}</span>
           <span>{actionError}</span>
         </div>
@@ -389,13 +389,14 @@ export function EmergencyControls({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1">
+            <fieldset>
+              <legend className="block text-xs font-medium text-zinc-300 mb-1">
                 {t("pauseAction")}
-              </label>
+              </legend>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
+                  aria-pressed={isPauseEnabled}
                   onClick={() => setIsPauseEnabled(true)}
                   className={`py-2 px-3 rounded-lg text-xs font-semibold border ${
                     isPauseEnabled
@@ -407,6 +408,7 @@ export function EmergencyControls({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={!isPauseEnabled}
                   onClick={() => setIsPauseEnabled(false)}
                   className={`py-2 px-3 rounded-lg text-xs font-semibold border ${
                     !isPauseEnabled
@@ -417,7 +419,7 @@ export function EmergencyControls({
                   {t("pauseActionResume")}
                 </button>
               </div>
-            </div>
+            </fieldset>
 
             {isPauseEnabled ? (
               <div className="space-y-2">
@@ -501,8 +503,15 @@ export function EmergencyControls({
       {/* Confirmation Modal */}
       {confirmModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="card max-w-lg w-full p-6 space-y-5 border border-zinc-700 shadow-2xl">
-            <h3 className="text-lg font-bold text-white">{t("modalConfirmTitle")}</h3>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="emergency-confirm-title"
+            className="card max-w-lg w-full p-6 space-y-5 border border-zinc-700 shadow-2xl"
+          >
+            <h3 id="emergency-confirm-title" className="text-lg font-bold text-white">
+              {t("modalConfirmTitle")}
+            </h3>
 
             <div className="space-y-3 text-xs bg-zinc-900 p-4 rounded-lg border border-zinc-800">
               <div className="flex justify-between">
@@ -525,10 +534,11 @@ export function EmergencyControls({
 
             {confirmModal.phraseToMatch && (
               <div className="space-y-2">
-                <label className="block text-xs font-medium text-amber-300">
+                <label htmlFor="emergency-confirm-phrase" className="block text-xs font-medium text-amber-300">
                   {t("modalTypeToConfirmPrompt", { phrase: confirmModal.phraseToMatch })}
                 </label>
                 <input
+                  id="emergency-confirm-phrase"
                   type="text"
                   value={confirmInput}
                   onChange={(e) => setConfirmInput(e.target.value)}

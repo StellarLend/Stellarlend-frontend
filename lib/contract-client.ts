@@ -8,13 +8,11 @@ import {
   TransactionBuilder,
   nativeToScVal,
   rpc,
-  scValToNative,
 } from "@stellar/stellar-sdk";
 import type { xdr } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { simulateRead } from "@/lib/soroban-read";
 import { getSorobanServer } from "@/lib/rpc";
-
-const SIMULATION_SOURCE = "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
 
 export type PositionSummary = {
   collateral: bigint;
@@ -57,23 +55,14 @@ export async function readContract(
   networkPassphrase = config.networkPassphrase
 ): Promise<unknown> {
   validateContractId(contractId);
-  const server = getRpcServer(rpcUrl);
-  const tx = new TransactionBuilder(new Account(SIMULATION_SOURCE, "0"), {
-    fee: "100",
-    networkPassphrase,
-  })
-    .addOperation(new Contract(contractId).call(method, ...args))
-    .setTimeout(30)
-    .build();
-
-  const result = await server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(result)) {
-    throw new Error(`Simulation error calling ${method}: ${result.error}`);
-  }
-  if (!result.result) {
-    throw new Error(`RPC simulation returned no result for ${method}`);
-  }
-  return scValToNative(result.result.retval);
+  const { native } = await simulateRead({
+    contractId,
+    method,
+    args,
+    rpcUrl,
+    passphrase: networkPassphrase,
+  });
+  return native;
 }
 
 export async function get_position(

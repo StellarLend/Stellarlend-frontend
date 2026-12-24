@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { StrKey, Address, xdr, rpc, nativeToScVal, scValToNative } from "@stellar/stellar-sdk";
 import {
   approveProposal,
+  revokeApproval,
+  expireProposal,
   executeProposal,
   batchExecuteProposals,
   cancelProposal,
@@ -52,7 +54,12 @@ describe("Multisig Actions & Soroban Integration", () => {
     };
   };
 
-  const createMockAuthEntry = (bindingHash: Buffer, contract: string, caller: string) => {
+  const createMockAuthEntry = (
+    bindingHash: Buffer,
+    contract: string,
+    caller: string,
+    method = "approve_proposal"
+  ) => {
     return new xdr.SorobanAuthorizationEntry({
       credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
         new xdr.SorobanAddressCredentials({
@@ -66,7 +73,7 @@ describe("Multisig Actions & Soroban Integration", () => {
         function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
           new xdr.InvokeContractArgs({
             contractAddress: new Address(contract).toScAddress(),
-            functionName: "approve_proposal",
+            functionName: method,
             args: [xdr.ScVal.scvBytes(new Uint8Array(bindingHash))],
           })
         ),
@@ -84,13 +91,17 @@ describe("Multisig Actions & Soroban Integration", () => {
   const createMockRpc = (overrides: Record<string, any> = {}) => {
     return {
       getAccount: vi.fn().mockResolvedValue({ sequence: "100" }),
+      getLatestLedger: vi.fn().mockResolvedValue({ sequence: 100 }),
       simulateTransaction: vi.fn().mockImplementation(async (tx: any) => {
         if (overrides.simulateError) {
           return { error: overrides.simulateError };
         }
+        const method = tx.operations?.[0]?.func?.invokeContract?.functionName?.toString();
         return createMockSimulation(
           overrides.simulatedAuth || [],
-          overrides.simulatedRetval || xdr.ScVal.scvVoid()
+          method === "get_executable_at"
+            ? xdr.ScVal.scvU32(overrides.executableAt ?? 0)
+            : overrides.simulatedRetval || xdr.ScVal.scvVoid()
         );
       }),
       sendTransaction: vi.fn().mockResolvedValue({
@@ -178,10 +189,44 @@ describe("Multisig Actions & Soroban Integration", () => {
           customRpcServer: mockRpc,
           freighterSigner: mockFreighter,
         })
-      ).rejects.toThrow("Approval binding mismatch");
+      ).rejects.toThrow("Proposal action binding mismatch");
 
       expect(mockFreighter).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ["revoke", revokeApproval, "revoke_approval"],
+      ["expire", expireProposal, "expire_proposal"],
+    ] as const)(
+      "runs %s through the domain-bound authorization check",
+      async (_label, action, method) => {
+        const expectedBinding = computeApprovalBindingHash(
+          contractId,
+          1,
+          signerAddress,
+          signerSetHash
+        );
+        const mockAuthEntry = createMockAuthEntry(
+          expectedBinding,
+          contractId,
+          signerAddress,
+          method
+        );
+        const mockRpc = createMockRpc({ simulatedAuth: [mockAuthEntry] });
+
+        const result = await action(1, {
+          signerAddress,
+          contractId,
+          signerSetHash,
+          knownSigners: [signerAddress],
+          customRpcServer: mockRpc,
+          freighterSigner: mockFreighter,
+        });
+
+        expect(result.status).toBe("confirmed");
+        expect(mockFreighter).toHaveBeenCalledOnce();
+      }
+    );
   });
 
   describe("Proposal Execution & Batch Execution", () => {
@@ -202,6 +247,38 @@ describe("Multisig Actions & Soroban Integration", () => {
       expect(mockFreighter).toHaveBeenCalledOnce();
     });
 
+    it("skips proposals whose executable ledger is still in the future", async () => {
+      const mockRpc = createMockRpc({
+        simulateTransaction: vi.fn().mockImplementation(async (tx: any) => {
+          const method = tx.operations?.[0]?.func?.invokeContract?.functionName?.toString();
+          const args = tx.operations?.[0]?.func?.invokeContract?.args || [];
+          if (method === "get_executable_at") {
+            return createMockSimulation(
+              [],
+              xdr.ScVal.scvU32(args[0].u32 === 2 ? 101 : 99)
+            );
+          }
+          return createMockSimulation();
+        }),
+      });
+
+      const result = await batchExecuteProposals(
+        [1, 2],
+        ["11".repeat(32), "22".repeat(32)],
+        {
+          signerAddress,
+          contractId,
+          knownSigners: [signerAddress],
+          customRpcServer: mockRpc,
+          freighterSigner: mockFreighter,
+        }
+      );
+
+      expect(result.executedProposalIds).toEqual([1]);
+      expect(result.skippedProposalIds).toEqual([2]);
+      expect(result.status).toBe("confirmed");
+    });
+
     it("executes atomic batch of proposals (<= 32)", async () => {
       const ids = [1, 2, 3];
       const hashes = ["0x" + "11".repeat(32), "0x" + "22".repeat(32), "0x" + "33".repeat(32)];
@@ -217,6 +294,8 @@ describe("Multisig Actions & Soroban Integration", () => {
 
       expect(res.status).toBe("confirmed");
       expect(res.txHash).toBe(dummyTxHash);
+      expect(res.executedProposalIds).toEqual(ids);
+      expect(res.skippedProposalIds).toEqual([]);
       expect(mockFreighter).toHaveBeenCalledOnce();
     });
 
@@ -340,6 +419,15 @@ describe("Multisig Actions & Soroban Integration", () => {
       );
       expect(parseMultisigError("ContractError: QuorumNotReached")).toBe(
         MULTISIG_ERROR_MESSAGES.QuorumNotReached
+      );
+      expect(parseMultisigError("ContractError: NotApproved")).toBe(
+        MULTISIG_ERROR_MESSAGES.NotApproved
+      );
+      expect(parseMultisigError("ContractError: ProposalNotExpired")).toBe(
+        MULTISIG_ERROR_MESSAGES.ProposalNotExpired
+      );
+      expect(parseMultisigError("ContractError: ExecutionDelayNotElapsed")).toBe(
+        MULTISIG_ERROR_MESSAGES.ExecutionDelayNotElapsed
       );
 
       // Numeric error code parsing

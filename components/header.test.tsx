@@ -4,11 +4,14 @@ import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/messages/en.json";
 import es from "@/messages/es.json";
+import { REPO_URL } from "@/lib/site";
 import { Header } from "./header";
 
 const mockUsePathname = vi.fn<() => string>();
 
 vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
   usePathname: () => mockUsePathname(),
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -53,7 +56,7 @@ describe("Header", () => {
     expect(docsLink.getAttribute("href")).toBe("/docs");
 
     const githubLink = screen.getByRole("link", { name: en.nav.github });
-    expect(githubLink.getAttribute("href")).toBe("https://github.com/StellarLend/Stellarlend-frontend");
+    expect(githubLink.getAttribute("href")).toBe(REPO_URL);
   });
 
   it("es links have /es prefix", () => {
@@ -85,7 +88,7 @@ describe("Header", () => {
     expect(docsLink.getAttribute("href")).toBe("/es/docs");
 
     const githubLink = screen.getByRole("link", { name: es.nav.github });
-    expect(githubLink.getAttribute("href")).toBe("https://github.com/StellarLend/Stellarlend-frontend");
+    expect(githubLink.getAttribute("href")).toBe(REPO_URL);
   });
 
   it("renders banner area and switcher without wallet provider crash", () => {
