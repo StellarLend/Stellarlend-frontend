@@ -469,6 +469,7 @@
   "footer": {
     "notice": "StellarLend runs on Stellar testnet. No real funds. Not financial advice.",
     "github": "GitHub repo",
+    "contracts": "Contracts",
     "liveSite": "Live site"
   },
   "flashLoans": {

@@ -469,6 +469,7 @@
   "footer": {
     "notice": "StellarLend funciona en Stellar testnet. No hay fondos reales. No es asesoramiento financiero.",
     "github": "Repositorio de GitHub",
+    "contracts": "Contratos",
     "liveSite": "Sitio en vivo"
   },
   "flashLoans": {
