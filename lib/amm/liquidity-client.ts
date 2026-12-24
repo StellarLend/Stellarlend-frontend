@@ -12,10 +12,9 @@ import { simulateRead } from "@/lib/soroban-read";
 import { calculateBurnAmounts, calculateMintShares } from "./liquidity-math";
 import { minOutFromSlippage } from "./quote";
 import { validateFirstDeposit } from "./validate";
+import { classifySendResult, pollTransactionStatus } from "@/lib/rpc-tx";
 
 const NETWORK_PASSPHRASE = config.networkPassphrase;
-const POLL_INTERVAL_MS = 2_000;
-const TX_TIMEOUT_MS = 120_000;
 export const QUOTE_STALE_MS = 30_000;
 export const MIN_SLIPPAGE_BPS = 1n; // 0.01%
 export const MAX_SLIPPAGE_BPS = 5_000n; // 50%
@@ -436,18 +435,20 @@ async function signSubmitAndPoll(
   if (signed.error) throw new Error(signed.error.message);
   const signedTx = TransactionBuilder.fromXDR(signed.signedTxXdr, NETWORK_PASSPHRASE);
   const submitted = await rpcServer.sendTransaction(signedTx);
-  if (submitted.status === "ERROR") throw new Error(submitted.errorResult?.toXDR("base64") ?? "Soroban RPC rejected the transaction.");
-
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < TX_TIMEOUT_MS) {
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-    const status = await rpcServer.getTransaction(submitted.hash);
-    if (status.status === rpc.Api.GetTransactionStatus.SUCCESS) return submitted.hash;
-    if (status.status === rpc.Api.GetTransactionStatus.FAILED) {
-      throw new Error(status.resultXdr?.toXDR("base64") ?? "The Soroban transaction failed.");
-    }
+  const sendResult = classifySendResult(submitted);
+  if (sendResult.kind === "busy") {
+    throw new Error(sendResult.message);
   }
-  throw new Error(`Timed out waiting for transaction confirmation: ${submitted.hash}`);
+  if (sendResult.kind === "error") {
+    throw new Error(sendResult.message);
+  }
+
+  await pollTransactionStatus(sendResult.hash, {
+    server: rpcServer,
+    timeoutMs: 120_000,
+    intervalMs: 2_000,
+  });
+  return sendResult.hash;
 }
 
 export async function submitLiquidityAction(

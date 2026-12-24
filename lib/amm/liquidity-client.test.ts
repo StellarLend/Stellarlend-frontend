@@ -326,7 +326,7 @@ describe("submitLiquidityAction", () => {
   it("reports failed transaction status", async () => {
     mocks.transactionResult = "FAILED";
     await expect(submitLiquidityAction("GUSER", { kind: "remove", shares: 1_000n }, snapshot, () => true))
-      .rejects.toThrow("contract-error-xdr");
+      .rejects.toThrow(/failed/i);
   });
 
   it("rejects Freighter on the wrong network before reading or signing", async () => {
@@ -350,7 +350,7 @@ describe("submitLiquidityAction", () => {
     mocks.transactionResult = "NOT_FOUND";
     vi.spyOn(Date, "now").mockReturnValueOnce(0).mockReturnValue(121_000);
     await expect(submitLiquidityAction("GUSER", { kind: "remove", shares: 1_000n }, snapshot, () => true))
-      .rejects.toThrow("Timed out waiting for transaction confirmation");
+      .rejects.toThrow(/timed out/i);
   });
 });
 
@@ -473,5 +473,34 @@ describe("submitSwap", () => {
     expect(contractErrorMessage("HostError: Error(Contract, DeadlineExpired)")).toMatch(
       /deadline has passed/i,
     );
+  });
+});
+
+describe("signSubmitAndPoll – classifySendResult integration", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    mocks.operations.length = 0;
+    mocks.network = "TESTNET";
+    mocks.signResult = { signedTxXdr: "signed-xdr" };
+    mocks.signTransaction.mockReset().mockImplementation(async () => mocks.signResult);
+    mocks.transactionResult = "SUCCESS";
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ balances: [] }),
+    })));
+  });
+
+  it("TRY_AGAIN_LATER rejects immediately without calling getTransaction", async () => {
+    mocks.sendTransaction.mockResolvedValueOnce({ hash: "busy-hash", status: "TRY_AGAIN_LATER" });
+    await expect(
+      submitLiquidityAction("GUSER", { kind: "remove", shares: 1_000n }, snapshot, () => true),
+    ).rejects.toThrow(/busy/i);
+  });
+
+  it("DUPLICATE polls the existing hash and returns it on success", async () => {
+    mocks.sendTransaction.mockResolvedValueOnce({ hash: "dup-hash", status: "DUPLICATE" });
+    mocks.transactionResult = "SUCCESS";
+    const hash = await submitLiquidityAction("GUSER", { kind: "remove", shares: 1_000n }, snapshot, () => true);
+    expect(hash).toBe("dup-hash");
   });
 });

@@ -26,13 +26,11 @@ import { config } from "@/lib/config";
 import { isContractId } from "@/lib/stellar-address";
 import { decodeContractError, type DecodedContractError } from "@/lib/errors/decode";
 import { simulateRead } from "@/lib/soroban-read";
+import { classifySendResult, pollTransactionStatus, getRpcServer } from "@/lib/rpc-tx";
 import type { Signer } from "@/lib/wallets/types";
 
 export const HEALTH_FACTOR_SCALE = 10_000n;
 export const HEALTH_FACTOR_NO_DEBT = 100_000_000n;
-
-const POLL_INTERVAL_MS = 2_000;
-const TX_TIMEOUT_MS = 120_000;
 
 export type LendingAction = "deposit" | "withdraw" | "borrow" | "repay";
 export type LendingTxStatus = "pending" | "confirmed" | "failed" | "cancelled" | "timeout";
@@ -260,25 +258,32 @@ export async function submitLendingAction(
 
     const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
     const submitted = await rpcServer.sendTransaction(signedTx);
-    if (submitted.status === "ERROR") {
-      return notify(failed(submitted.errorResult?.toXDR("base64") ?? "Soroban RPC rejected the transaction."));
+    const sendResult = classifySendResult(submitted);
+    if (sendResult.kind === "busy") {
+      return notify(failed(sendResult.message));
+    }
+    if (sendResult.kind === "error") {
+      return notify(failed(sendResult.message));
     }
 
-    const hash = submitted.hash;
+    const hash = sendResult.hash;
     notify({ status: "pending", hash, error: null });
 
-    const startedAt = Date.now();
-    while (Date.now() - startedAt < TX_TIMEOUT_MS) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-      const status = await rpcServer.getTransaction(hash);
-      if (status.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        return notify({ status: "confirmed", hash, error: null });
+    try {
+      await pollTransactionStatus(hash, {
+        server: rpcServer,
+        timeoutMs: 120_000,
+        intervalMs: 2_000,
+        parseError: (xdr) => xdr,
+      });
+      return notify({ status: "confirmed", hash, error: null });
+    } catch (pollError) {
+      const msg = pollError instanceof Error ? pollError.message : String(pollError);
+      if (msg.startsWith("Transaction timed out")) {
+        return notify({ status: "timeout", hash, error: null });
       }
-      if (status.status === rpc.Api.GetTransactionStatus.FAILED) {
-        return notify(failed(status.resultXdr?.toXDR("base64") ?? "The Soroban transaction failed.", hash));
-      }
+      return notify(failed(msg, hash));
     }
-    return notify({ status: "timeout", hash, error: null });
   } catch (error) {
     return notify(failed(error));
   }
