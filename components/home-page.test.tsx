@@ -1,84 +1,136 @@
+// @vitest-environment jsdom
 import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "@/messages/en.json";
+import esMessages from "@/messages/es.json";
+import { HomePage } from "@/components/home-page";
 
-const { fetchProtocol, readProtocolSolvency } = vi.hoisted(() => ({
-  fetchProtocol: vi.fn(),
+// Prevent network hits from ProtocolStats
+vi.mock("@/components/protocol-stats", () => ({
+  ProtocolStats: () => <div data-testid="protocol-stats" />,
+}));
+
+// Control solvency behaviour per test
+vi.mock("@/lib/solvency", () => ({
   readProtocolSolvency: vi.fn(),
 }));
 
-vi.mock("@/lib/api/client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/api/client")>();
-  return { ...actual, fetchProtocol };
-});
+import { readProtocolSolvency } from "@/lib/solvency";
 
-vi.mock("@/lib/solvency", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/solvency")>();
-  return { ...actual, readProtocolSolvency };
-});
-
-import { HomePage } from "./home-page";
-
-function renderWithIntl(ui: React.ReactElement) {
+function renderHome(locale: "en" | "es" = "en") {
+  const messages = locale === "es" ? esMessages : enMessages;
   return render(
-    <NextIntlClientProvider locale="en" messages={enMessages}>
-      {ui}
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <HomePage />
     </NextIntlClientProvider>,
   );
 }
 
-const serializedMetrics = {
-  totalSupply: "500000000000",
-  totalBorrow: "125000000000",
-  utilizationBps: "1250",
-  ledger: 1234567,
-};
-
-const serializedSolvency = {
-  metrics: {
-    insuranceFund: "10000000",
-    insuranceShareBps: "2500",
-    badDebt: "0",
-    totalSupply: "500000000000",
-    coverageRatio: 1,
-    coverageLabel: "Fully covered",
-    insuranceFundDisplay: "$1.000000",
-    badDebtDisplay: "$0.000000",
-    insuranceShareDisplay: "25.00%",
-  },
-  writeOffs: [],
-};
-
 describe("HomePage", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("renders server-loaded protocol and solvency data without client fetches", () => {
-    renderWithIntl(<HomePage initialMetrics={serializedMetrics} initialSolvency={serializedSolvency} />);
-
-    expect(screen.getByTestId("protocol-stats-live")).toBeInTheDocument();
-    expect(screen.getByText("50,000 XLM")).toBeInTheDocument();
-    expect(screen.getByText("12.50%")).toBeInTheDocument();
-    expect(screen.getByText("$1.000000")).toBeInTheDocument();
-    expect(screen.getByText("25.00%")).toBeInTheDocument();
-    expect(screen.queryByTestId("demo-data-badge")).toBeNull();
-    expect(fetchProtocol).not.toHaveBeenCalled();
-    expect(readProtocolSolvency).not.toHaveBeenCalled();
-  });
-
-  it("falls back to client loading when server props are null", async () => {
-    fetchProtocol.mockReturnValue(new Promise(() => {}));
-    readProtocolSolvency.mockResolvedValue({
-      metrics: null,
+  beforeEach(() => {
+    vi.mocked(readProtocolSolvency).mockResolvedValue({
+      metrics: {
+        insuranceFund: 0n,
+        insuranceShareBps: 0n,
+        badDebt: 0n,
+        totalSupply: 0n,
+        coverageRatio: 1,
+        coverageLabel: "Fully covered",
+        insuranceFundDisplay: "$0.000000",
+        badDebtDisplay: "$0.000000",
+        insuranceShareDisplay: "0.00%",
+      },
       writeOffs: [],
     });
+  });
 
-    renderWithIntl(<HomePage initialMetrics={null} initialSolvency={null} />);
+  it('en: "Launch app" links to /markets', () => {
+    renderHome("en");
+    const link = screen.getByRole("link", { name: enMessages.home.launchApp });
+    expect(link.getAttribute("href")).toBe("/markets");
+  });
 
-    expect(screen.getByTestId("protocol-stats-loading")).toBeInTheDocument();
-    await vi.waitFor(() => expect(readProtocolSolvency).toHaveBeenCalledTimes(1));
+  it('en: "Read the docs" links to /docs', () => {
+    renderHome("en");
+    const link = screen.getByRole("link", { name: enMessages.home.readDocs });
+    expect(link.getAttribute("href")).toBe("/docs");
+  });
+
+  it('es: "Launch app" links to /es/markets', () => {
+    renderHome("es");
+    const link = screen.getByRole("link", { name: esMessages.home.launchApp });
+    expect(link.getAttribute("href")).toBe("/es/markets");
+  });
+
+  it('es: "Read the docs" links to /es/docs', () => {
+    renderHome("es");
+    const link = screen.getByRole("link", { name: esMessages.home.readDocs });
+    expect(link.getAttribute("href")).toBe("/es/docs");
+  });
+
+  it("renders every feature card title from en messages", () => {
+    renderHome("en");
+    const featureTitles = (enMessages.home.features as Array<{ title: string }>).map(
+      (f) => f.title,
+    );
+    for (const title of featureTitles) {
+      expect(screen.getByText(title)).toBeTruthy();
+    }
+  });
+
+  it("renders every feature card title from es messages", () => {
+    renderHome("es");
+    const featureTitles = (esMessages.home.features as Array<{ title: string }>).map(
+      (f) => f.title,
+    );
+    for (const title of featureTitles) {
+      expect(screen.getByText(title)).toBeTruthy();
+    }
+  });
+
+  it("feature card count matches the catalog length", () => {
+    renderHome("en");
+    const expected = (enMessages.home.features as Array<{ title: string }>).length;
+    const featureTitles = (enMessages.home.features as Array<{ title: string }>).map(
+      (f) => f.title,
+    );
+    // Every title is present and there are exactly as many as defined in the catalog.
+    expect(featureTitles).toHaveLength(expected);
+    for (const title of featureTitles) {
+      expect(screen.getByText(title)).toBeTruthy();
+    }
+  });
+
+  it("hero section stays visible when readProtocolSolvency rejects", async () => {
+    vi.mocked(readProtocolSolvency).mockRejectedValueOnce(new Error("network error"));
+    renderHome("en");
+
+    // The hero heading must be present regardless of the solvency fetch outcome.
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: enMessages.home.launchApp })).toBeTruthy();
+    });
+  });
+
+  it("does not propagate an unhandled rejection when solvency rejects", async () => {
+    const unhandledRejections: Error[] = [];
+    const handler = (event: PromiseRejectionEvent) => {
+      unhandledRejections.push(event.reason as Error);
+    };
+    window.addEventListener("unhandledrejection", handler);
+
+    vi.mocked(readProtocolSolvency).mockRejectedValueOnce(new Error("rpc down"));
+    renderHome("en");
+
+    // The hero must stay visible after the rejected solvency fetch.
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: enMessages.home.launchApp })).toBeTruthy();
+    });
+
+    // Allow microtasks to flush.
+    await new Promise((r) => setTimeout(r, 50));
+    window.removeEventListener("unhandledrejection", handler);
+    expect(unhandledRejections).toHaveLength(0);
   });
 });

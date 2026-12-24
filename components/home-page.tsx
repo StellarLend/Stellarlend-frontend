@@ -55,10 +55,14 @@ export function HomePage({ initialMetrics = null, initialSolvency = null }: Home
     let active = true;
 
     void (async () => {
-      const result = await readProtocolSolvency();
-      if (!active) return;
-      setSolvency(result.metrics);
-      setWriteOffs(result.writeOffs);
+      try {
+        const result = await readProtocolSolvency();
+        if (!active) return;
+        setSolvency(result.metrics);
+        setWriteOffs(result.writeOffs);
+      } catch {
+        // Network or contract errors are non-fatal; the UI degrades gracefully.
+      }
     })();
 
     return () => {
