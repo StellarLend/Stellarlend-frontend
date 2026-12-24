@@ -1,4 +1,5 @@
 import { config } from "@/lib/config";
+import { simulateRead } from "@/lib/soroban-read";
 import { formatTokenAmount } from "./format";
 
 export { formatTokenAmount };
@@ -134,31 +135,8 @@ export function buildSolvencyMetrics(insuranceFund: bigint, insuranceShareBps: b
 }
 
 async function readContractValue(contractId: string, method: string, rpcUrl: string): Promise<unknown> {
-  const response = await fetch(rpcUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "simulateTransaction",
-      params: [{
-        contractId,
-        method,
-        args: [],
-      }],
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Solvency RPC call failed for ${method}: ${response.status}`);
-  }
-
-  const payload = (await response.json()) as { result?: { retval?: unknown; value?: unknown; }, error?: { message?: string } };
-  if (payload.error) {
-    throw new Error(payload.error.message ?? `RPC error for ${method}`);
-  }
-
-  return payload.result?.retval ?? payload.result?.value ?? payload.result ?? null;
+  const { native } = await simulateRead({ contractId, method, rpcUrl });
+  return native;
 }
 
 export async function readBadDebtWrittenOffEvents(contractId: string, rpcUrl: string): Promise<BadDebtWriteOffEvent[]> {

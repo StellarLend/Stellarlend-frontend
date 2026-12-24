@@ -27,24 +27,9 @@ export default function FlashLoans() {
   const t = useTranslations("flashLoans");
   const locale = useLocale();
 
-  let searchParams: ReturnType<typeof useSearchParams> | null = null;
-  let router: ReturnType<typeof useRouter> | null = null;
-  let pathname: string | null = null;
-  try {
-    searchParams = useSearchParams();
-  } catch {
-    searchParams = null;
-  }
-  try {
-    router = useRouter();
-  } catch {
-    router = null;
-  }
-  try {
-    pathname = usePathname();
-  } catch {
-    pathname = null;
-  }
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
 
   const readFilterParam = (): string => {
     const fromHook = searchParams?.get("kind");
@@ -258,7 +243,7 @@ export default function FlashLoans() {
                 <thead className="mut">
                   <tr className="border-b border-[var(--line)]">
                     {[t("columns.activity"), t("columns.actor"), t("columns.receiver"), t("columns.asset"), t("columns.amount"), t("columns.fee"), t("columns.ledger"), t("columns.tx"), t("columns.time")].map((heading) => (
-                      <th key={heading} className="p-4 font-medium">{heading}</th>
+                      <th key={heading} scope="col" className="p-4 font-medium">{heading}</th>
                     ))}
                   </tr>
                 </thead>

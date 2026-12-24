@@ -1,7 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 import {
+  getNetworkPassphrase,
+  getSorobanRpcUrl,
   SIMULATION_SOURCE_ACCOUNT,
   SimulationError,
   simulateContractRead,
@@ -28,6 +30,16 @@ describe("lib/soroban-read", () => {
       contractId: CONTRACT_ID,
       method: "get_threshold",
       rpcServer: mockServer,
+    });
+
+    it("uses the configured environment values for network and RPC", () => {
+      vi.stubEnv("NEXT_PUBLIC_STELLAR_NETWORK", "mainnet");
+      vi.stubEnv("NEXT_PUBLIC_SOROBAN_RPC_URL", "https://rpc.example.org");
+
+      expect(getNetworkPassphrase()).toBe(
+        "Public Global Stellar Network ; September 2015",
+      );
+      expect(getSorobanRpcUrl()).toBe("https://rpc.example.org");
     });
 
     expect(res.native).toBe(42);
@@ -186,5 +198,9 @@ describe("lib/soroban-read", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 });

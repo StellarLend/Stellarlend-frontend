@@ -27,6 +27,7 @@ All commands below match `package.json`:
 | --- | --- | --- |
 | `npm run dev` | `next dev` | Start the local Next.js development server. |
 | `npm run build` | `next build` | Verify the production build compiles cleanly. |
+| `npm run analyze` | `ANALYZE=true next build --webpack` | Generate bundle reports in `.next/analyze/` (see [Bundle Analysis](#bundle-analysis-npm-run-analyze)). |
 | `npm run start` | `next start` | Serve the production build locally. |
 | `npm run lint` | `eslint .` | Run ESLint across the repository. |
 | `npm run type-check` | `tsc --noEmit` | Run TypeScript type checking without emitting files. |
@@ -193,6 +194,44 @@ The aggregation logic is covered by `scripts/check-bundle-size.test.mjs` using f
 ```bash
 node --test scripts/check-bundle-size.test.mjs
 ```
+
+## Bundle Analysis (`npm run analyze`)
+
+Use the bundle reports to see what ends up in each chunk, for example when checking that a `next/dynamic` import is split out of a route's initial JS.
+
+On macOS/Linux:
+
+```bash
+npm run analyze
+```
+
+The script uses POSIX environment variable syntax, so on Windows set `ANALYZE` yourself and run the build directly.
+
+PowerShell:
+
+```powershell
+$env:ANALYZE = "true"
+npx next build --webpack
+Remove-Item Env:ANALYZE
+```
+
+Command Prompt:
+
+```bat
+set "ANALYZE=true"
+npx next build --webpack
+set "ANALYZE="
+```
+
+The build writes these reports to `.next/analyze/`. They do not open automatically, so open them in a browser:
+
+- `client.html`: JavaScript sent to the browser
+- `nodejs.html`: Node.js server bundles
+- `edge.html`: Edge runtime bundles
+
+`--webpack` is required because `@next/bundle-analyzer` does not generate reports for Turbopack, the default bundler for `next build`. Chunks and sizes can therefore differ from those of `npm run build`.
+
+Do not commit the reports. They are build output, and `.gitignore` already covers `.next/`.
 
 ## Lending Error Snapshot Check (`scripts/check-lending-errors.mjs`)
 

@@ -19,13 +19,13 @@ import {
   Contract,
   Networks,
   rpc,
-  scValToNative,
   TransactionBuilder,
   nativeToScVal,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
 import { isContractId } from "@/lib/stellar-address";
 import { decodeContractError, type DecodedContractError } from "@/lib/errors/decode";
+import { simulateRead } from "@/lib/soroban-read";
 import { classifySendResult, pollTransactionStatus, getRpcServer } from "@/lib/rpc-tx";
 import type { Signer } from "@/lib/wallets/types";
 
@@ -86,28 +86,6 @@ export function server(): rpc.Server {
   return new rpc.Server(config.rpc);
 }
 
-async function simulateRead<T>(
-  rpcServer: rpc.Server,
-  sourceAddress: string,
-  method: string,
-  args: ReturnType<typeof nativeToScVal>[] = [],
-): Promise<T> {
-  const account = await rpcServer.getAccount(sourceAddress);
-  const transaction = new TransactionBuilder(account, {
-    fee: BASE_FEE,
-    networkPassphrase: NETWORK_PASSPHRASE,
-  })
-    .addOperation(new Contract(config.lendingId).call(method, ...args))
-    .setTimeout(30)
-    .build();
-  const simulation = await rpcServer.simulateTransaction(transaction);
-  if (rpc.Api.isSimulationError(simulation)) {
-    throw new Error(simulation.error);
-  }
-  if (!simulation.result) throw new Error(`Soroban RPC returned no value for ${method}.`);
-  return scValToNative(simulation.result.retval) as T;
-}
-
 export function decodePositionSummary(native: unknown): LendingPosition {
   if (typeof native !== "object" || native === null) {
     throw new Error("The contract returned an invalid position.");
@@ -123,10 +101,15 @@ export function decodePositionSummary(native: unknown): LendingPosition {
 /** Read a user's position (collateral, debt and raw health factor). */
 export async function readPosition(address: string): Promise<LendingPosition> {
   if (!isOnChainConfigured()) throw new Error("The lending contract is not configured.");
-  const result = await simulateRead<unknown>(server(), address, "get_position", [
-    new Address(address).toScVal(),
-  ]);
-  return decodePositionSummary(result);
+  const { native } = await simulateRead<unknown>({
+    contractId: config.lendingId,
+    method: "get_position",
+    args: [new Address(address).toScVal()],
+    rpcServer: server(),
+    rpcUrl: config.rpc,
+    passphrase: NETWORK_PASSPHRASE,
+  });
+  return decodePositionSummary(native);
 }
 
 function decodeBigIntField(native: unknown, field: string): bigint {
@@ -153,20 +136,40 @@ export async function readDebtBreakdown(address: string): Promise<DebtBreakdown>
   const rpcServer = server();
   const userScVal = new Address(address).toScVal();
   const [rawPrincipal, rawTotal] = await Promise.all([
-    simulateRead<unknown>(rpcServer, address, "get_debt_position", [userScVal]),
-    simulateRead<unknown>(rpcServer, address, "compute_debt_view", [userScVal]),
+    simulateRead<unknown>({
+      contractId: config.lendingId,
+      method: "get_debt_position",
+      args: [userScVal],
+      rpcServer,
+      rpcUrl: config.rpc,
+      passphrase: NETWORK_PASSPHRASE,
+    }),
+    simulateRead<unknown>({
+      contractId: config.lendingId,
+      method: "compute_debt_view",
+      args: [userScVal],
+      rpcServer,
+      rpcUrl: config.rpc,
+      passphrase: NETWORK_PASSPHRASE,
+    }),
   ]);
-  const principal = decodeBigIntField(rawPrincipal, "principal");
-  const total = decodeBigIntField(rawTotal, "total");
+  const principal = decodeBigIntField(rawPrincipal.native, "principal");
+  const total = decodeBigIntField(rawTotal.native, "total");
   const accrued = total > principal ? total - principal : 0n;
   return { principal, total, accrued };
 }
 
 /** Read the protocol minimum borrow amount (raw base units). */
-export async function readMinBorrow(sourceAddress: string): Promise<bigint> {
+export async function readMinBorrow(_sourceAddress: string): Promise<bigint> {
   if (!isOnChainConfigured()) throw new Error("The lending contract is not configured.");
-  const result = await simulateRead<bigint>(server(), sourceAddress, "get_min_borrow");
-  return BigInt(result);
+  const { native } = await simulateRead<bigint>({
+    contractId: config.lendingId,
+    method: "get_min_borrow",
+    rpcServer: server(),
+    rpcUrl: config.rpc,
+    passphrase: NETWORK_PASSPHRASE,
+  });
+  return BigInt(native);
 }
 
 /**

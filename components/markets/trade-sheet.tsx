@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useTranslations } from "next-intl";
 
 export interface TradSheetProps {
   /** Whether the sheet is currently open. */
@@ -30,9 +31,13 @@ export default function TradeSheet({
   subtitle,
   children,
 }: TradSheetProps) {
+  const t = useTranslations("market");
   const sheetRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   // Close on Escape and lock body scroll while open.
   useEffect(() => {
@@ -105,7 +110,7 @@ export default function TradeSheet({
               </h2>
             ) : (
               <h2 id="trade-sheet-title" className="text-base font-semibold text-slate-100">
-                Trade
+                {t("tradeFallbackTitle")}
               </h2>
             )}
             {subtitle ? (
@@ -115,7 +120,7 @@ export default function TradeSheet({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close trade panel"
+            aria-label={t("closeTradePanel")}
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-300 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
             data-testid="trade-sheet-close"
           >

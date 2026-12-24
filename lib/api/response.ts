@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ContractNotConfiguredError, UpstreamRpcError } from "./errors";
+import { SimulationError } from "@/lib/soroban-read";
 import { checkApiRateLimit, rateLimitHeaders } from "./rate-limit";
 import {
   ERROR_CACHE_CONTROL,
@@ -114,7 +115,7 @@ export function mapApiError(error: unknown, requestId?: string): Response {
       requestId,
     );
   }
-  if (error instanceof UpstreamRpcError) {
+  if (error instanceof UpstreamRpcError || error instanceof SimulationError) {
     return errorResponse(
       "UPSTREAM_RPC_ERROR",
       "Failed to read from Soroban RPC",

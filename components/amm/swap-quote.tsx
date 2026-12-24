@@ -80,7 +80,6 @@ export default function SwapQuotePanel({
   const [quoteTimestamp, setQuoteTimestamp] = useState<number | null>(null);
   const [simulating, setSimulating] = useState<boolean>(false);
   const [simulationError, setSimulationError] = useState<string | null>(null);
-  const [inputError, setInputError] = useState<string | null>(null);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<number | null>(null);
   const [slippageStr, setSlippageStr] = useState<string>(readSessionSlippage);
   const [swapStatus, setSwapStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
@@ -133,22 +132,18 @@ export default function SwapQuotePanel({
   const feeBps = snapshot?.feeBps ?? 30n;
 
   // Parse input
-  const amountIn: bigint | null = useMemo(() => {
+  const { amountIn, inputError } = useMemo(() => {
     if (!debouncedInputStr.trim()) {
-      setInputError(null);
-      return null;
+      return { amountIn: null, inputError: null };
     }
     const parsed = parseTokenAmount(debouncedInputStr, decimalsIn);
     if (parsed === null) {
-      setInputError("Invalid amount format.");
-      return null;
+      return { amountIn: null, inputError: "Invalid amount format." };
     }
     if (parsed <= 0n) {
-      setInputError("Amount must be greater than zero.");
-      return null;
+      return { amountIn: null, inputError: "Amount must be greater than zero." };
     }
-    setInputError(null);
-    return parsed;
+    return { amountIn: parsed, inputError: null };
   }, [debouncedInputStr, decimalsIn]);
 
   // Compute local constant-product quote

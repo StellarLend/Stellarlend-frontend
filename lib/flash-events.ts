@@ -1,22 +1,33 @@
 import {
-  Account,
-  Contract,
-  TransactionBuilder,
   nativeToScVal,
   rpc,
   scValToNative,
+  xdr,
 } from "@stellar/stellar-sdk";
-import type { xdr } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { simulateRead } from "@/lib/soroban-read";
 import { formatTokenAmount } from "./format";
 
 export { formatTokenAmount };
 
+export const FLASH_EVENT_TOPICS = {
+  current: ["FlashLoan", "FlashRepy"] as const,
+  legacy: ["FlashLoanEvent", "FlashLoanRepaidEvent"] as const,
+} as const;
+
+const FLASH_LOAN_TOPICS = new Set<string>([
+  FLASH_EVENT_TOPICS.current[0],
+  FLASH_EVENT_TOPICS.legacy[0],
+]);
+
+const FLASH_REPAY_TOPICS = new Set<string>([
+  FLASH_EVENT_TOPICS.current[1],
+  FLASH_EVENT_TOPICS.legacy[1],
+]);
+
 const EVENT_SCHEMA_VERSION = 1;
 const EVENT_PAGE_SIZE = 100;
 const RECENT_LEDGER_WINDOW = 10_000;
-const SIMULATION_SOURCE = "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
-
 export type FlashActivity =
   | {
       id: string;
@@ -46,10 +57,16 @@ export type FlashActivity =
       txHash: string;
     };
 
-type EventRecord = Pick<
-  Awaited<ReturnType<rpc.Server["getEvents"]>>["events"][number],
-  "id" | "ledger" | "transactionIndex" | "operationIndex" | "ledgerClosedAt" | "txHash" | "topic" | "value"
->;
+export type FlashEventRecord = Omit<
+  Pick<
+    Awaited<ReturnType<rpc.Server["getEvents"]>>["events"][number],
+    "id" | "ledger" | "transactionIndex" | "operationIndex" | "ledgerClosedAt" | "txHash" | "topic" | "value"
+  >,
+  "topic" | "value"
+> & {
+  topic: (xdr.ScVal | string)[];
+  value: xdr.ScVal | string;
+};
 
 export type FlashEventsPage = {
   events: FlashActivity[];
@@ -149,22 +166,58 @@ export function summarizeFees(activity: readonly FlashActivity[]): FeeSummary {
   };
 }
 
-export function decodeFlashEvent(event: EventRecord): FlashActivity | null {
-  try {
-    const eventName = event.topic[0] ? scValToNative(event.topic[0]) : null;
-    const data = asRecord(scValToNative(event.value));
-    if (!data || data.schema_version !== EVENT_SCHEMA_VERSION) return null;
+function parseScVal(value: xdr.ScVal | string | undefined): xdr.ScVal | null {
+  if (!value) return null;
+  if (typeof value === "string") {
+    try {
+      return xdr.ScVal.fromXDR(value, "base64");
+    } catch {
+      return null;
+    }
+  }
+  return value;
+}
 
-    const asset = asAddress(data.asset);
+function extractTopicAddress(value: xdr.ScVal | string | undefined): string | null {
+  const scVal = parseScVal(value);
+  if (!scVal) return null;
+  try {
+    return asAddress(scValToNative(scVal));
+  } catch {
+    return null;
+  }
+}
+
+export function decodeFlashEvent(event: FlashEventRecord): FlashActivity | null {
+  try {
+    const topic0 = parseScVal(event.topic[0]);
+    const eventName = topic0 ? scValToNative(topic0) : null;
+    if (typeof eventName !== "string") return null;
+
+    const valueScVal = parseScVal(event.value);
+    if (!valueScVal) return null;
+
+    const data = asRecord(scValToNative(valueScVal));
+    if (!data) return null;
+
+    if (
+      data.schema_version !== undefined &&
+      data.schema_version !== null &&
+      Number(data.schema_version) !== EVENT_SCHEMA_VERSION
+    ) {
+      return null;
+    }
+
     const amount = asBigInt(data.amount);
     const timestamp = eventTimestamp(data.timestamp, event.ledgerClosedAt);
-    if (!asset || amount === null || amount < BigInt(0) || !timestamp) return null;
+    if (amount === null || amount < BigInt(0) || !timestamp) return null;
 
-    if (eventName === "FlashLoanEvent") {
-      const initiator = asAddress(data.initiator);
-      const receiver = asAddress(data.receiver);
+    if (FLASH_LOAN_TOPICS.has(eventName)) {
+      const initiator = extractTopicAddress(event.topic[1]) ?? asAddress(data.initiator);
+      const receiver = extractTopicAddress(event.topic[2]) ?? asAddress(data.receiver);
+      const asset = extractTopicAddress(event.topic[3]) ?? asAddress(data.asset);
       const fee = asBigInt(data.fee);
-      if (!initiator || !receiver || fee === null || fee < BigInt(0)) return null;
+      if (!initiator || !receiver || !asset || fee === null || fee < BigInt(0)) return null;
       return {
         id: event.id,
         kind: "loan",
@@ -182,9 +235,10 @@ export function decodeFlashEvent(event: EventRecord): FlashActivity | null {
       };
     }
 
-    if (eventName === "FlashLoanRepaidEvent") {
-      const payer = asAddress(data.payer);
-      if (!payer) return null;
+    if (FLASH_REPAY_TOPICS.has(eventName)) {
+      const payer = extractTopicAddress(event.topic[1]) ?? asAddress(data.payer);
+      const asset = extractTopicAddress(event.topic[2]) ?? asAddress(data.asset);
+      if (!payer || !asset) return null;
       return {
         id: event.id,
         kind: "repayment",
@@ -212,12 +266,18 @@ function getServer(): rpc.Server {
   return new rpc.Server(config.rpc);
 }
 
-function topicFilter(): string[][] {
-  // Contract events publish the event name as a Symbol topic; RPC filters use the Symbol's ScVal XDR.
-  return [[
-    nativeToScVal("FlashLoanEvent", { type: "symbol" }).toXDR("base64"),
-    nativeToScVal("FlashLoanRepaidEvent", { type: "symbol" }).toXDR("base64"),
-  ]];
+function symbolTopicXdr(name: string): string {
+  return nativeToScVal(name, { type: "symbol" }).toXDR("base64");
+}
+
+export function topicFilter(): string[][] {
+  // Contract events publish the event name as a Symbol topic followed by #[topic] address segments.
+  // Keep legacy one-segment *Event filters alongside so the deployed testnet build continues working.
+  return [
+    [symbolTopicXdr(FLASH_EVENT_TOPICS.current[0]), "*", "*", "*"],
+    [symbolTopicXdr(FLASH_EVENT_TOPICS.current[1]), "*", "*"],
+    ...FLASH_EVENT_TOPICS.legacy.map((name) => [symbolTopicXdr(name)]),
+  ];
 }
 
 export async function fetchFlashEvents(cursor?: string): Promise<FlashEventsPage> {
@@ -245,22 +305,15 @@ export async function fetchFlashEvents(cursor?: string): Promise<FlashEventsPage
 async function readContract(method: string, ...args: xdr.ScVal[]) {
   const server = getServer();
   const networkPassphrase = (await server.getNetwork()).passphrase;
-  const transaction = new TransactionBuilder(new Account(SIMULATION_SOURCE, "0"), {
-    fee: "100",
-    networkPassphrase,
-  })
-    .addOperation(new Contract(config.lendingId).call(method, ...args))
-    .setTimeout(30)
-    .build();
-  const result = await server.simulateTransaction(transaction);
-
-  if (rpc.Api.isSimulationError(result)) {
-    throw new Error(`Could not read ${method}: ${result.error}`);
-  }
-  if (!result.result) {
-    throw new Error(`Could not read ${method}: the RPC returned no result.`);
-  }
-  return scValToNative(result.result.retval);
+  const { native } = await simulateRead({
+    contractId: config.lendingId,
+    method,
+    args,
+    rpcServer: server,
+    rpcUrl: config.rpc,
+    passphrase: networkPassphrase,
+  });
+  return native;
 }
 
 export async function fetchFlashLoanParams(): Promise<{ maxFlashBps: bigint; paused: boolean }> {

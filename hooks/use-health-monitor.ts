@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { readCrossPositionSummary } from "@/lib/cross-asset";
 import {
   classifyHealth,
+  decodeHealthFactor,
   getHealthFactor,
   isNotifyEnabled,
   loadThresholds,
@@ -135,7 +137,19 @@ export function useHealthMonitor(user: string) {
       if (inFlight || cancelled) return;
       inFlight = true;
       try {
-        const next = await getHealthFactor(user);
+        let next: HealthFactor | null = null;
+        try {
+          const summary = await readCrossPositionSummary(user);
+          if (summary.totalDebtUsd > 0n) {
+            next = decodeHealthFactor(summary.healthFactor);
+          }
+        } catch {
+          // Cross-asset view may be unavailable or contract unconfigured;
+          // fall back to single-asset getHealthFactor below.
+        }
+        if (next === null) {
+          next = await getHealthFactor(user);
+        }
         if (cancelled) return;
         failures = 0;
         setHealth(next);

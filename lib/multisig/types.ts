@@ -14,6 +14,9 @@ export interface Proposal {
   approvals: string[];
   signerSetHash: string;
   expiresAtLedger: number;
+  executableAt?: number;
+  executionDelay?: number;
+  currentLedger?: number;
   threshold?: number;
   totalSigners?: number;
   nonce?: number | string;
@@ -34,11 +37,17 @@ export type MultisigActionStatus =
   | 'submitting'
   | 'polling'
   | 'confirmed'
+  | 'skipped'
   | 'failed';
 
 export const MULTISIG_ERROR_MESSAGES: Record<string, string> = {
   AlreadyApproved: "Connected wallet has already approved this proposal.",
+  NotApproved: "Connected wallet has not approved this proposal.",
   ProposalExpired: "Proposal has expired and can no longer be approved or executed.",
+  ProposalNotExpired: "Proposal has not expired yet.",
+  ExecutionDelayNotElapsed: "The proposal execution delay has not elapsed yet.",
+  TimelockNotElapsed: "The proposal execution delay has not elapsed yet.",
+  AlreadyExpired: "Proposal has already expired.",
   SignerSetChanged: "Signer set has changed since proposal creation: pending approvals are invalidated.",
   PayloadHashMismatch: "Payload hash mismatch: proposal action does not match expected payload hash.",
   QuorumNotReached: "Quorum not reached: proposal requires more signer approvals before execution.",

@@ -1,8 +1,7 @@
 import React from "react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createQueryClient } from "@/components/query-provider";
+import { renderWithProviders } from "@/test-utils/render";
 import { listProposals } from "@/lib/multisig/reads";
 import { Proposal, ProposalStatus } from "@/lib/multisig/types";
 import { getStatusDisplay } from "@/lib/multisig/status";
@@ -58,14 +57,7 @@ function makeProposal(id: number, status: ProposalStatus): Proposal {
 }
 
 function renderApp() {
-  const queryClient = createQueryClient();
-  queryClient.setDefaultOptions({ queries: { retry: false } });
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MultisigApp />
-    </QueryClientProvider>
-  );
+  return renderWithProviders(<MultisigApp />);
 }
 
 describe("MultisigApp", () => {

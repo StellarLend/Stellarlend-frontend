@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import en from "../messages/en.json";
+import es from "../messages/es.json";
 
 test.describe("Site Navigation", () => {
   test("navigation between /, /markets, and /docs", async ({ page }) => {
@@ -54,5 +56,55 @@ test.describe("Mobile Navigation", () => {
       "aria-expanded",
       "false",
     );
+  });
+});
+
+test.describe("Localized not-found pages", () => {
+  for (const { locale, prefix, messages } of [
+    { locale: "en", prefix: "", messages: en },
+    { locale: "es", prefix: "/es", messages: es },
+  ]) {
+    test(`${locale}: unknown paths return 404 inside the locale layout`, async ({
+      page,
+    }) => {
+      const response = await page.goto(`${prefix}/does-not-exist`);
+      expect(response?.status()).toBe(404);
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await expect(page.getByRole("banner")).toBeVisible();
+      await expect(page.getByRole("contentinfo")).toBeVisible();
+
+      const main = page.getByRole("main");
+      const copy = messages.errors.notFound;
+      await expect(main.getByRole("heading", { level: 1 })).toHaveText(
+        copy.title,
+      );
+      await expect(main.getByText(copy.description)).toBeVisible();
+      await expect(
+        main.getByRole("link", { name: copy.goToMarkets }),
+      ).toHaveAttribute("href", `${prefix}/markets`);
+      await expect(
+        main.getByRole("link", { name: copy.goToDocs }),
+      ).toHaveAttribute("href", `${prefix}/docs`);
+      await expect(
+        main.getByRole("link", { name: copy.goHome }),
+      ).toHaveAttribute("href", prefix || "/");
+      await main.getByRole("link", { name: copy.goToMarkets }).click();
+      await expect(page).toHaveURL(new RegExp(`${prefix}/markets$`));
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    });
+  }
+
+  test("requests outside locale routing retain a standalone fallback", async ({
+    page,
+  }) => {
+    const response = await page.goto("/unknown.txt");
+    expect(response?.status()).toBe(404);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      en.errors.notFound.title,
+    );
+    await expect(
+      page.getByRole("link", { name: en.errors.notFound.goHome }),
+    ).toHaveAttribute("href", "/");
   });
 });

@@ -15,6 +15,7 @@ import { toBaseUnits } from '../amount';
 import { computeApprovalBindingHash, verifyAuthEntryBinding } from './binding';
 import {
   extractProposalIdFromEvent,
+  getExecutableAt,
   getProposalSignerSetHash,
   isSigner,
 } from './reads';
@@ -60,6 +61,13 @@ export interface CreateProposalResult {
   txHash: string;
   status: 'confirmed';
   proposalId: number | null;
+}
+
+export interface BatchExecuteResult {
+  txHash: string | null;
+  status: 'confirmed' | 'skipped';
+  executedProposalIds: number[];
+  skippedProposalIds: number[];
 }
 
 /**
@@ -217,7 +225,7 @@ export interface ActionOptions {
 }
 
 /**
- * Executes the full Soroban write pipeline with simulation, domain-binding validation, Freighter signing, and confirmation.
+ * Executes the Soroban write pipeline with optional domain-binding validation, signing, and confirmation.
  */
 export async function executeMultisigWrite(
   method: string,
@@ -272,7 +280,7 @@ export async function executeMultisigWrite(
     throw new Error(errMsg);
   }
 
-  // 4. Domain-bound auth check for approve_proposal
+  // 4. Domain-bound auth check for proposal actions
   if (bindingVerification) {
     const authEntries = options.simulatedAuthEntries || simulated.result?.auth || [];
     const hasValidBinding = authEntries.some((entry: any) =>
@@ -281,7 +289,7 @@ export async function executeMultisigWrite(
 
     if (!hasValidBinding) {
       throw new Error(
-        'Approval binding mismatch: simulated authorization does not match the expected domain binding hash. Signing aborted for security.'
+        'Proposal action binding mismatch: simulated authorization does not match the expected domain binding hash. Signing aborted for security.'
       );
     }
   }
@@ -320,10 +328,8 @@ export async function executeMultisigWrite(
   return { txHash: sendRes.hash, status: 'confirmed', txResponse };
 }
 
-/**
- * Approves a multisig proposal with domain-bound authorization check.
- */
-export async function approveProposal(
+async function executeDomainBoundProposalAction(
+  method: 'approve_proposal' | 'revoke_approval' | 'expire_proposal',
   proposalId: number,
   options: ActionOptions
 ): Promise<{ txHash: string; status: 'confirmed' }> {
@@ -338,26 +344,22 @@ export async function approveProposal(
     throw new Error('Action blocked: connected address is not a registered multisig signer.');
   }
 
-  let signerSetHash = options.signerSetHash;
-  if (!signerSetHash) {
-    try {
-      const fetched = await getProposalSignerSetHash(proposalId, contractId, rpcServer);
-      if (fetched && fetched.length === 64) {
-        signerSetHash = fetched;
-      }
-    } catch {}
+  const signerSetHash =
+    options.signerSetHash || (await getProposalSignerSetHash(proposalId, contractId, rpcServer));
+  const normalizedSignerSetHash = signerSetHash?.replace(/^0x/, '');
+  if (!normalizedSignerSetHash || !/^[0-9a-f]{64}$/i.test(normalizedSignerSetHash)) {
+    throw new Error('Unable to verify the proposal signer-set hash for domain binding.');
   }
-  signerSetHash = signerSetHash || '0'.repeat(64);
 
   const expectedBindingHash = computeApprovalBindingHash(
     contractId,
     proposalId,
     options.signerAddress,
-    signerSetHash
+    normalizedSignerSetHash
   );
 
   return executeMultisigWrite(
-    'approve_proposal',
+    method,
     [
       new Address(options.signerAddress).toScVal(),
       nativeToScVal(BigInt(proposalId), { type: 'u64' }),
@@ -365,6 +367,36 @@ export async function approveProposal(
     { ...options, knownSigners: [options.signerAddress] },
     { expectedBindingHash }
   );
+}
+
+/**
+ * Approves a multisig proposal with domain-bound authorization check.
+ */
+export async function approveProposal(
+  proposalId: number,
+  options: ActionOptions
+): Promise<{ txHash: string; status: 'confirmed' }> {
+  return executeDomainBoundProposalAction('approve_proposal', proposalId, options);
+}
+
+/**
+ * Revokes the connected signer's approval with domain-bound authorization check.
+ */
+export async function revokeApproval(
+  proposalId: number,
+  options: ActionOptions
+): Promise<{ txHash: string; status: 'confirmed' }> {
+  return executeDomainBoundProposalAction('revoke_approval', proposalId, options);
+}
+
+/**
+ * Expires a proposal after its expiry ledger with domain-bound authorization check.
+ */
+export async function expireProposal(
+  proposalId: number,
+  options: ActionOptions
+): Promise<{ txHash: string; status: 'confirmed' }> {
+  return executeDomainBoundProposalAction('expire_proposal', proposalId, options);
 }
 
 /**
@@ -395,7 +427,7 @@ export async function batchExecuteProposals(
   proposalIds: number[],
   payloadHashes: string[],
   options: ActionOptions
-): Promise<{ txHash: string; status: 'confirmed' }> {
+): Promise<BatchExecuteResult> {
   if (proposalIds.length === 0) {
     throw new Error('No proposals selected for batch execution.');
   }
@@ -406,16 +438,41 @@ export async function batchExecuteProposals(
     throw new Error('Mismatch between proposal IDs and payload hashes count.');
   }
 
+  const contractId = options.contractId || config.multisigId || config.lendingId;
+  const rpcServer = getRpcServer(options.customRpcServer, options.rpcUrl);
+  if (!contractId) throw new Error('Multisig contract is not configured.');
+  const latestLedger = await rpcServer.getLatestLedger();
+  const currentLedger = latestLedger.sequence;
+  const executableLedgers = await Promise.all(
+    proposalIds.map((id) => getExecutableAt(id, contractId, rpcServer))
+  );
+  const executableIndexes = proposalIds
+    .map((id, index) => ({ id, index }))
+    .filter(({ index }) => executableLedgers[index] <= currentLedger);
+  const skippedProposalIds = proposalIds.filter(
+    (_, index) => executableLedgers[index] > currentLedger
+  );
+  const executableProposalIds = executableIndexes.map(({ id }) => id);
+
+  if (executableProposalIds.length === 0) {
+    return {
+      txHash: null,
+      status: 'skipped',
+      executedProposalIds: [],
+      skippedProposalIds,
+    };
+  }
+
   const idsScVal = xdr.ScVal.scvVec(
-    proposalIds.map((id) => nativeToScVal(BigInt(id), { type: 'u64' }))
+    executableIndexes.map(({ id }) => nativeToScVal(BigInt(id), { type: 'u64' }))
   );
   const hashesScVal = xdr.ScVal.scvVec(
-    payloadHashes.map((h) =>
+    executableIndexes.map(({ index }) => payloadHashes[index]).map((h) =>
       xdr.ScVal.scvBytes(new Uint8Array(Buffer.from(h.replace(/^0x/, ''), 'hex')))
     )
   );
 
-  return executeMultisigWrite(
+  const result = await executeMultisigWrite(
     'batch_execute',
     [
       new Address(options.signerAddress).toScVal(),
@@ -424,6 +481,11 @@ export async function batchExecuteProposals(
     ],
     options
   );
+  return {
+    ...result,
+    executedProposalIds: executableProposalIds,
+    skippedProposalIds,
+  };
 }
 
 /**
