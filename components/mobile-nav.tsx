@@ -49,7 +49,7 @@ export function MobileNav({ links }: { links: NavLink[] }) {
       </button>
       <nav
         id={menuId}
-        aria-label="Mobile navigation"
+        aria-label={t("mobileNavigation")}
         hidden={!open}
         className={`absolute right-4 top-full z-20 mt-2 w-56 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-lg border border-[var(--line)] bg-[var(--card)] p-2 text-sm shadow-lg sm:hidden ${
           open ? "flex" : "hidden"

@@ -2,6 +2,8 @@
   "nav": {
     "brand": "Stellar",
     "skipToContent": "Skip to content",
+    "mainNavigation": "Main navigation",
+    "mobileNavigation": "Mobile navigation",
     "menu": "Menu",
     "markets": "Markets",
     "history": "History",
@@ -950,6 +952,7 @@
     "notApplicable": "-"
   },
   "txToasts": {
+    "regionLabel": "Transaction notifications",
     "pending": "{action} of {symbol} pending…",
     "confirmed": "{action} of {symbol} confirmed.",
     "cancelled": "{action} of {symbol} cancelled.",
