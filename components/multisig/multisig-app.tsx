@@ -72,6 +72,12 @@ export function MultisigApp() {
   }, [queryClient]);
 
   useEffect(() => {
+    try {
+      window.localStorage.removeItem("stellarlend_multisig_proposals");
+    } catch {
+      // Storage can be unavailable in restricted browser contexts.
+    }
+
     const syncUrlState = () => {
       setFilter(readFilterFromUrl());
       setPage(readPageFromUrl());
