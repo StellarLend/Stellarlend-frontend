@@ -1,0 +1,7 @@
+{
+  "globalDefault": 350000,
+  "routes": {
+    "/[locale]/markets": 400000,
+    "/[locale]/liquidate": 400000
+  }
+}

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { reportError } from "@/lib/report-error";
 
 export default function ErrorBoundary({
@@ -13,6 +13,8 @@ export default function ErrorBoundary({
   reset: () => void;
 }) {
   const t = useTranslations("errors.boundary");
+  const locale = useLocale();
+  const homeHref = locale === "es" ? "/es" : "/";
 
   useEffect(() => {
     reportError(error, {
@@ -59,7 +61,7 @@ export default function ErrorBoundary({
             {t("tryAgain")}
           </button>
           <Link
-            href="/"
+            href={homeHref}
             className="btn-ghost px-5 py-2.5 text-sm font-medium"
           >
             {t("goHome")}

@@ -6,6 +6,19 @@ import messages from "@/messages/en.json";
 import esMessages from "@/messages/es.json";
 import History from "./history";
 import type { LendingEvent } from "@/lib/events";
+import { buildHistoryCsvFilename } from "@/lib/history-export";
+
+const mockNavigation = vi.hoisted(() => ({
+  searchParams: null as URLSearchParams | null,
+  replace: vi.fn(),
+  pathname: "/history",
+}));
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => mockNavigation.searchParams,
+  useRouter: () => ({ replace: mockNavigation.replace, push: vi.fn() }),
+  usePathname: () => mockNavigation.pathname,
+}));
 
 const mockWallet = vi.hoisted(() => ({
   address: "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH" as string | null,
@@ -46,6 +59,19 @@ vi.mock("@/lib/history-cache", () => ({
   historyCache: mockHistoryCache,
 }));
 
+const mockExport = vi.hoisted(() => ({
+  downloadHistoryCsv: vi.fn(),
+}));
+
+vi.mock("@/lib/history-export", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/history-export")>();
+  mockExport.downloadHistoryCsv.mockImplementation(actual.downloadHistoryCsv);
+  return {
+    ...actual,
+    downloadHistoryCsv: mockExport.downloadHistoryCsv,
+  };
+});
+
 const sampleDeposit: LendingEvent = {
   id: "deposit-event-1",
   kind: "deposit",
@@ -79,6 +105,10 @@ const sampleWithdraw: LendingEvent = {
   txHash: "c".repeat(64),
 };
 
+// Valid second G-address (StrKey-verified fixture) used for read-only view tests.
+const VIEWED_ADDRESS = "GCVLXTG5537QAEJCGNCFKZTXRCM2VO6M3XXP6AAREIZUIVLGO6EJS4B5";
+const VIEWED_SHORT = "GCVLXT...S4B5";
+
 function renderHistory(locale: string = "en") {
   return render(
     <NextIntlClientProvider
@@ -94,6 +124,7 @@ describe("History Component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.history.replaceState(null, "", "/history");
+    mockNavigation.searchParams = null;
     mockWallet.address = "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
     mockHistoryCache.load.mockResolvedValue({ events: [] });
     mockHistoryCache.merge.mockResolvedValue({ events: [] });
@@ -462,5 +493,143 @@ describe("History Component", () => {
 
     expect(await screen.findByTestId("history-populated")).toBeTruthy();
     expect(screen.getByText("5 XLM")).toBeTruthy();
+  });
+
+  it("views a valid ?address in read-only mode without a connected wallet", async () => {
+    mockWallet.address = null;
+    window.history.replaceState(null, "", `/history?address=${VIEWED_ADDRESS}`);
+    mockEvents.getLendingEvents.mockResolvedValueOnce({
+      events: [sampleDeposit],
+      cursor: "",
+      hasMore: false,
+    });
+
+    renderHistory();
+
+    const banner = await screen.findByTestId("history-readonly-banner");
+    expect(banner.textContent).toContain(`Viewing ${VIEWED_SHORT} (read-only)`);
+    expect(screen.queryByTestId("history-back-to-wallet")).toBeNull();
+    expect(await screen.findByTestId("history-populated")).toBeTruthy();
+    expect(screen.getByText("5 XLM")).toBeTruthy();
+    expect(mockEvents.getLendingEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ user: VIEWED_ADDRESS })
+    );
+    expect(screen.queryByTestId("history-disconnected")).toBeNull();
+  });
+
+  it("shows an inline error for an invalid ?address and makes no fetch", async () => {
+    mockWallet.address = null;
+    window.history.replaceState(null, "", "/history?address=not-a-valid-address");
+
+    renderHistory();
+
+    const error = await screen.findByTestId("history-address-error");
+    expect(error.textContent).toBe("Enter a valid Stellar G-address.");
+    expect(
+      screen.getByTestId("history-address-input").getAttribute("aria-invalid")
+    ).toBe("true");
+    expect(screen.queryByTestId("history-readonly-banner")).toBeNull();
+    expect(screen.getByTestId("history-disconnected")).toBeTruthy();
+    expect(mockEvents.getLendingEvents).not.toHaveBeenCalled();
+  });
+
+  it("resets rows and pagination and updates the URL when the address changes", async () => {
+    mockEvents.getLendingEvents
+      .mockResolvedValueOnce({
+        events: [sampleDeposit],
+        cursor: "cursor-page-1",
+        hasMore: true,
+      })
+      .mockResolvedValueOnce({
+        events: [sampleDeposit],
+        cursor: "cursor-page-2",
+        hasMore: true,
+      })
+      .mockResolvedValueOnce({
+        events: [sampleBorrow],
+        cursor: "cursor-viewed",
+        hasMore: false,
+      });
+
+    renderHistory();
+
+    expect(await screen.findByTestId("history-populated")).toBeTruthy();
+    expect(screen.getByText("5 XLM")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => {
+      expect(mockEvents.getLendingEvents).toHaveBeenCalledWith(
+        expect.objectContaining({ cursor: "cursor-page-1" })
+      );
+    });
+
+    fireEvent.change(screen.getByTestId("history-address-input"), {
+      target: { value: VIEWED_ADDRESS },
+    });
+
+    expect(mockNavigation.replace).toHaveBeenCalledWith(
+      expect.stringContaining(`address=${VIEWED_ADDRESS}`),
+      { scroll: false }
+    );
+    expect(window.location.search).toContain(`address=${VIEWED_ADDRESS}`);
+
+    const banner = await screen.findByTestId("history-readonly-banner");
+    expect(banner.textContent).toContain(`Viewing ${VIEWED_SHORT} (read-only)`);
+
+    await waitFor(() => {
+      expect(mockEvents.getLendingEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ user: VIEWED_ADDRESS })
+      );
+    });
+    const lastCallArg = mockEvents.getLendingEvents.mock.calls.at(-1)?.[0];
+    expect(lastCallArg?.cursor).toBeUndefined();
+    expect(lastCallArg?.user).toBe(VIEWED_ADDRESS);
+
+    expect(await screen.findByText("2 XLM")).toBeTruthy();
+    expect(screen.queryByText("5 XLM")).toBeNull();
+  });
+
+  it("offers back-to-wallet and exports CSV using the viewed address filename", async () => {
+    window.history.replaceState(null, "", `/history?address=${VIEWED_ADDRESS}`);
+    mockEvents.getLendingEvents
+      .mockResolvedValueOnce({
+        events: [sampleDeposit],
+        cursor: "",
+        hasMore: false,
+      })
+      .mockResolvedValueOnce({
+        events: [],
+        cursor: "",
+        hasMore: false,
+      });
+
+    renderHistory();
+
+    expect(await screen.findByTestId("history-populated")).toBeTruthy();
+    expect(screen.getByTestId("history-readonly-banner")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("history-export-csv"));
+    await waitFor(() => {
+      expect(mockExport.downloadHistoryCsv).toHaveBeenCalled();
+    });
+    const exportCall = mockExport.downloadHistoryCsv.mock.calls[0];
+    expect(exportCall[0]).toHaveLength(1);
+    expect(exportCall[1]).toBe(VIEWED_ADDRESS);
+    expect(mockExport.downloadHistoryCsv.mock.results[0].value).toBe(
+      buildHistoryCsvFilename(VIEWED_ADDRESS)
+    );
+
+    fireEvent.click(screen.getByTestId("history-back-to-wallet"));
+
+    expect(screen.queryByTestId("history-readonly-banner")).toBeNull();
+    await waitFor(() => {
+      const lastUrl = mockNavigation.replace.mock.calls.at(-1)?.[0];
+      expect(lastUrl).toBe("/history");
+    });
+    await waitFor(() => {
+      expect(mockEvents.getLendingEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ user: mockWallet.address })
+      );
+    });
   });
 });

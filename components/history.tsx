@@ -260,11 +260,10 @@ export default function History() {
     () => ({
       networkPassphrase: config.networkPassphrase,
       contractId: config.lendingId,
-      address: address ?? "",
+      address: effectiveAddress ?? "",
     }),
-    [address]
+    [effectiveAddress]
   );
-  const loadGenerationRef = useRef(0);
 
   const cancelLoadAll = useCallback(() => {
     if (abortControllerRef.current) {
@@ -278,7 +277,6 @@ export default function History() {
     async (nextCursor?: string) => {
       const generation = ++loadGenerationRef.current;
       if (!effectiveAddress) return;
-      const generation = loadGenerationRef.current;
       setError(null);
       if (nextCursor) {
         setLoadingMore(true);
@@ -320,8 +318,6 @@ export default function History() {
           cursor: nextCursor,
           startLedger,
         });
-        if (generation !== loadGenerationRef.current) return;
-
         if (generation !== loadGenerationRef.current) return;
 
         setEvents((current) => mergeAndSortEvents(current, page.events));

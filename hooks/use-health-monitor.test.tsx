@@ -1,7 +1,25 @@
+import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as healthLib from "@/lib/health";
+import enMessages from "@/messages/en.json";
+import esMessages from "@/messages/es.json";
 import { useHealthMonitor } from "./use-health-monitor";
+
+function wrapperFor(locale: "en" | "es") {
+  const messages = locale === "es" ? esMessages : enMessages;
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        {children}
+      </NextIntlClientProvider>
+    );
+  };
+}
+
+const renderMonitor = (locale: "en" | "es" = "en") =>
+  renderHook(() => useHealthMonitor(USER), { wrapper: wrapperFor(locale) });
 
 vi.mock("@/lib/health", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/health")>();
@@ -56,7 +74,7 @@ afterEach(() => {
 describe("useHealthMonitor polling", () => {
   it("polls on mount and then every 60 seconds", async () => {
     mockHealth.mockResolvedValue(at(20000));
-    const { result } = renderHook(() => useHealthMonitor(USER));
+    const { result } = renderMonitor();
     await tick(0);
     expect(mockHealth).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe("ok");
@@ -70,7 +88,7 @@ describe("useHealthMonitor polling", () => {
 
   it("pauses while the tab is hidden and resumes when visible", async () => {
     mockHealth.mockResolvedValue(at(20000));
-    renderHook(() => useHealthMonitor(USER));
+    renderMonitor();
     await tick(0);
     expect(mockHealth).toHaveBeenCalledTimes(1);
 
@@ -85,7 +103,7 @@ describe("useHealthMonitor polling", () => {
 
   it("backs off after errors", async () => {
     mockHealth.mockRejectedValue(new Error("rpc down"));
-    const { result } = renderHook(() => useHealthMonitor(USER));
+    const { result } = renderMonitor();
     await tick(0);
     expect(mockHealth).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe("error");
@@ -107,7 +125,7 @@ describe("useHealthMonitor notifications", () => {
       .mockResolvedValueOnce(at(20000)) // recovered
       .mockResolvedValueOnce(at(14000)); // -> warning again
 
-    renderHook(() => useHealthMonitor(USER));
+    renderMonitor();
     await tick(0);
     expect(notified).not.toHaveBeenCalled();
 
@@ -125,7 +143,7 @@ describe("useHealthMonitor notifications", () => {
     mockHealth
       .mockResolvedValueOnce(at(20000))
       .mockResolvedValueOnce(at(14000));
-    renderHook(() => useHealthMonitor(USER));
+    renderMonitor();
     await tick(0);
     await tick(60_000);
     expect(notified).not.toHaveBeenCalled();
@@ -137,7 +155,7 @@ describe("useHealthMonitor notifications", () => {
     mockHealth
       .mockResolvedValueOnce(at(20000))
       .mockResolvedValueOnce(at(14000));
-    renderHook(() => useHealthMonitor(USER));
+    renderMonitor();
     await tick(0);
     await tick(60_000);
     expect(notified).not.toHaveBeenCalled();
@@ -147,7 +165,7 @@ describe("useHealthMonitor notifications", () => {
     healthLib.setNotifyEnabled(true);
     healthLib.writeLastLevel(USER, "warning"); // another tab got there first
     mockHealth.mockResolvedValue(at(14000));
-    renderHook(() => useHealthMonitor(USER));
+    renderMonitor();
     await tick(0);
     expect(notified).not.toHaveBeenCalled();
   });
@@ -155,7 +173,7 @@ describe("useHealthMonitor notifications", () => {
   it("does not notify on first poll", async () => {
     healthLib.setNotifyEnabled(true);
     mockHealth.mockResolvedValueOnce(at(11000)); // danger on first poll
-    renderHook(() => useHealthMonitor(USER));
+    renderMonitor();
     await tick(0);
     expect(notified).not.toHaveBeenCalled();
   });
@@ -165,7 +183,7 @@ describe("useHealthMonitor notifications", () => {
     mockHealth
       .mockResolvedValueOnce(at(20000)) // safe
       .mockResolvedValueOnce(at(14000)); // warning
-    renderHook(() => useHealthMonitor(USER));
+    renderMonitor();
     await tick(0);
     expect(notified).not.toHaveBeenCalled();
 
@@ -173,9 +191,36 @@ describe("useHealthMonitor notifications", () => {
     expect(notified).toHaveBeenCalledTimes(1);
   });
 
+  it("localizes notification title, body, level, and number in Spanish", async () => {
+    healthLib.setNotifyEnabled(true);
+    mockHealth
+      .mockResolvedValueOnce(at(20000)) // safe
+      .mockResolvedValueOnce(at(14000)); // warning (1.40)
+
+    renderMonitor("es");
+    await tick(0);
+    expect(notified).not.toHaveBeenCalled();
+
+    await tick(60_000);
+    expect(notified).toHaveBeenCalledTimes(1);
+    const [title, options] = notified.mock.calls[0] as [
+      string,
+      NotificationOptions,
+    ];
+    expect(title).toBe(esMessages.market.healthNotification.title);
+    expect(options.body).toContain(esMessages.market.healthStatus.levels.warning);
+    expect(options.body).toContain(
+      new Intl.NumberFormat("es", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(1.4),
+    );
+    expect(options.tag).toBe(`stellarlend-health-${USER}`);
+  });
+
   it("rejects danger >= warning and does not save thresholds", async () => {
     mockHealth.mockResolvedValue(at(20000));
-    const { result } = renderHook(() => useHealthMonitor(USER));
+    const { result } = renderMonitor();
     await tick(0);
 
     const before = result.current.thresholds;

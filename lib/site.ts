@@ -5,14 +5,6 @@ const DEFAULT_SITE_URL = "https://stellarlend-frontend-tau.vercel.app";
 
 export const SITE_NAME = "StellarLend";
 
-// Reuse the existing hero artwork as the default social card; a dedicated
-// 1200x630 OG image is tracked separately.
-const DEFAULT_OG_IMAGE = {
-  path: "/images/herogradient.png",
-  width: 2880,
-  height: 1042,
-} as const;
-
 type Locale = (typeof locales)[number];
 
 export const publicRoutes: readonly { path: string; locales: readonly Locale[] }[] = [
@@ -105,7 +97,6 @@ export function buildMetadata({
       toAbsoluteUrl(getLocalizedPath(normalizedPath, candidate), siteUrl),
     ]),
   );
-  const imageUrl = toAbsoluteUrl(DEFAULT_OG_IMAGE.path, siteUrl);
   const openGraphLocale = locale === "es" ? "es_ES" : "en_US";
 
   return {
@@ -125,20 +116,11 @@ export function buildMetadata({
       alternateLocale: locales
         .filter((candidate) => candidate !== locale)
         .map((candidate) => (candidate === "es" ? "es_ES" : "en_US")),
-      images: [
-        {
-          url: imageUrl,
-          width: DEFAULT_OG_IMAGE.width,
-          height: DEFAULT_OG_IMAGE.height,
-          alt: title,
-        },
-      ],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [imageUrl],
     },
   };
 }

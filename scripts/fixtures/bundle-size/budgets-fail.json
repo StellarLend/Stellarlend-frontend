@@ -1,0 +1,6 @@
+{
+  "globalDefault": 500000,
+  "routes": {
+    "/[locale]/markets": 10
+  }
+}
