@@ -742,7 +742,7 @@ function MarketsAppInner() {
     const currentPrincipal =
       onChainMode && sel.live && projectedDebt
         ? projectedDebt.principal
-        : (marketPositions[sel.symbol]?.borrowed ?? 0n);
+        : BigInt(marketPositions[sel.symbol]?.borrowed ?? 0n);
     const currentAccrued =
       onChainMode && sel.live && projectedDebt ? projectedDebt.accrued : 0n;
     const split = projectRepayBreakdown(currentPrincipal, currentAccrued, parsed.value);

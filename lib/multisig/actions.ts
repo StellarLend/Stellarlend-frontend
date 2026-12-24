@@ -78,7 +78,7 @@ export interface BatchExecuteResult {
 export function isValidStellarAddress(address?: string | null): boolean {
   if (!address || typeof address !== 'string') return false;
   const trimmed = address.trim();
-  return isValidContractAddress(trimmed) || isValidGAddress(trimmed);
+  return isContractId(trimmed) || isValidGAddress(trimmed);
 }
 
 function toUtf8Bytes(str: string): Uint8Array {

@@ -235,12 +235,13 @@ export function usePendingTxs({
 
   useEffect(() => {
     if (!address) return;
-    const key = pendingTxStorageKey(network, address);
+    const account = address;
+    const key = pendingTxStorageKey(network, account);
 
     function onStorageEvent(e: StorageEvent) {
       if (e.key !== null && e.key !== key) return;
 
-      const stored = loadPendingTxs(network, address);
+      const stored = loadPendingTxs(network, account);
 
       // Abort local polling for entries that settled or were removed elsewhere.
       for (const [hash, ac] of Array.from(controllersRef.current.entries())) {

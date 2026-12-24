@@ -69,7 +69,7 @@ export async function approveUpgrade(
 
   let simulated = await rpcServer.simulateTransaction(tx);
   if ((simulated as { transactionData?: unknown; _parsed?: unknown })?.transactionData && !(simulated as { _parsed?: unknown })?._parsed) {
-    simulated = rpc.parseRawSimulation(simulated as rpc.Api.RawSimulateTransactionResponse);
+    simulated = rpc.parseRawSimulation(simulated as unknown as rpc.Api.RawSimulateTransactionResponse);
   }
   if (!rpc.Api.isSimulationSuccess(simulated)) {
     const errMsg = simulated.error || "Contract simulation failed.";
