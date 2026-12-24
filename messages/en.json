@@ -936,6 +936,15 @@
     "noPositions": "Supply or borrow an asset to view your portfolio risk breakdown.",
     "priceShock": "Collateral price shock",
     "reset": "Reset",
+    "summary": {
+      "totalCollateral": "Total collateral",
+      "totalDebt": "Total debt",
+      "borrowCapacity": "Borrow capacity"
+    },
+    "source": {
+      "chain": "On-chain",
+      "demo": "Demo"
+    },
     "columns": {
       "asset": "Asset",
       "supplied": "Supplied",
