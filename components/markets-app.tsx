@@ -40,10 +40,13 @@ import {
   normaliseHealthFactor,
   readDebtBreakdown,
   readPosition,
+  readAssetPosition,
   submitLendingAction,
+  submitAssetAction,
   type DebtBreakdown,
   type LendingPosition,
   type LendingTx,
+  type AssetPosition,
 } from "@/lib/lending-client";
 import { formatTokenDisplay } from "@/lib/format";
 import {
@@ -137,6 +140,8 @@ function MarketsAppInner() {
   const [positionError, setPositionError] = useState("");
   const [loadingPosition, setLoadingPosition] = useState(false);
   const [tx, setTx] = useState<LendingTx | null>(null);
+  // Per-asset on-chain positions for non-native live markets (USDC, EURC, BTC …)
+  const [assetPositions, setAssetPositions] = useState<Record<string, AssetPosition>>({});
 
   const configured = isOnChainConfigured();
   const onChainMode = Boolean(address && configured);
@@ -169,6 +174,7 @@ function MarketsAppInner() {
       setDebtSyncedAt(null);
       setElapsedSeconds(0);
       setPositionError("");
+      setAssetPositions({});
       return;
     }
     setLoadingPosition(true);
@@ -182,6 +188,27 @@ function MarketsAppInner() {
       setDebtBreakdown(breakdown);
       setDebtSyncedAt(breakdown ? Date.now() : null);
       setElapsedSeconds(0);
+
+      // Fetch per-asset positions for non-native live markets concurrently.
+      const nonNativeLiveMarkets = MARKETS.filter(
+        (m) => m.asset !== "native" && config.marketAssets[m.symbol]
+      );
+      if (nonNativeLiveMarkets.length > 0) {
+        const assetResults = await Promise.allSettled(
+          nonNativeLiveMarkets.map(async (m) => {
+            const assetAddr = config.marketAssets[m.symbol];
+            const ap = await readAssetPosition(address, assetAddr);
+            return { symbol: m.symbol, position: ap };
+          })
+        );
+        const updated: Record<string, AssetPosition> = {};
+        for (const res of assetResults) {
+          if (res.status === "fulfilled") {
+            updated[res.value.symbol] = res.value.position;
+          }
+        }
+        setAssetPositions(updated);
+      }
     } catch {
       setPosition(null);
       setDebtBreakdown(null);
@@ -272,15 +299,27 @@ function MarketsAppInner() {
     if (onChainMode && position) {
       for (const m of activeMarkets) {
         if (m.live) {
-          map[m.symbol] = {
-            supplied: position.collateral,
-            borrowed: position.debt,
-          };
+          if (m.asset === "native") {
+            // Native XLM: use the aggregate position from the lending contract.
+            map[m.symbol] = {
+              supplied: position.collateral,
+              borrowed: position.debt,
+            };
+          } else {
+            // Non-native markets: use per-asset positions when available.
+            const ap = assetPositions[m.symbol];
+            if (ap) {
+              map[m.symbol] = {
+                supplied: ap.collateral,
+                borrowed: ap.debt,
+              };
+            }
+          }
         }
       }
     }
     return map;
-  }, [ledger, onChainMode, position, activeMarkets]);
+  }, [ledger, onChainMode, position, assetPositions, activeMarkets]);
 
   const visibleMarkets = useMemo(
     () => {
@@ -511,30 +550,53 @@ function MarketsAppInner() {
         tx: { status: "pending", hash: null, error: null },
       });
       setTx({ status: "pending", hash: null, error: null });
-      const result = await submitLendingAction(
-        address,
-        action,
-        n,
-        {
-          signTransaction,
-          networkPassphrase: config.networkPassphrase,
-        },
-        (updatedTx) => {
-          setTx(updatedTx);
-          addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
-          // Persist to localStorage as soon as the hash is available.
-          if (updatedTx.hash && updatedTx.status === "pending") {
-            pendingTxs.record({
-              hash: updatedTx.hash,
-              action,
-              asset: sel.symbol,
-              amount: n.toString(),
-              submittedAt: Date.now(),
-              status: "pending",
-            });
-          }
-        }
-      );
+
+      // Native XLM uses the single-asset entrypoints; all other live markets
+      // use the per-asset entrypoints (*_asset) with the SAC contract address.
+      const assetAddress = config.marketAssets[sel.symbol];
+      const isNativeMarket = sel.asset === "native";
+      const result = isNativeMarket || !assetAddress
+        ? await submitLendingAction(
+            address,
+            action,
+            n,
+            { signTransaction, networkPassphrase: config.networkPassphrase },
+            (updatedTx) => {
+              setTx(updatedTx);
+              addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
+              if (updatedTx.hash && updatedTx.status === "pending") {
+                pendingTxs.record({
+                  hash: updatedTx.hash,
+                  action,
+                  asset: sel.symbol,
+                  amount: n.toString(),
+                  submittedAt: Date.now(),
+                  status: "pending",
+                });
+              }
+            }
+          )
+        : await submitAssetAction(
+            address,
+            action,
+            assetAddress,
+            n,
+            { signTransaction, networkPassphrase: config.networkPassphrase },
+            (updatedTx) => {
+              setTx(updatedTx);
+              addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
+              if (updatedTx.hash && updatedTx.status === "pending") {
+                pendingTxs.record({
+                  hash: updatedTx.hash,
+                  action,
+                  asset: sel.symbol,
+                  amount: n.toString(),
+                  submittedAt: Date.now(),
+                  status: "pending",
+                });
+              }
+            }
+          );
       if (result.status === "confirmed") {
         setAmt("");
         await refreshPosition();

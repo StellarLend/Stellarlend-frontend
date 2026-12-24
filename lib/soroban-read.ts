@@ -9,6 +9,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "./config";
+import { getSorobanServer } from "./rpc";
 
 const DEFAULT_RPC_URL = "https://soroban-testnet.stellar.org";
 
@@ -75,9 +76,9 @@ function createRpcServer(rpcUrl: string, customServer?: rpc.Server): rpc.Server 
   if (customServer) {
     return customServer;
   }
-  return new rpc.Server(rpcUrl, {
-    allowHttp: rpcUrl.startsWith("http://"),
-  });
+  // Always use the failover-aware proxy; ignore the passed-in URL since
+  // getSorobanServer() reads from config.rpc + config.rpcFallbacks.
+  return getSorobanServer();
 }
 
 function normalizeTestScValArgs(args: xdr.ScVal[]): xdr.ScVal[] {

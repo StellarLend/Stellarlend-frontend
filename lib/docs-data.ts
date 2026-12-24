@@ -16,6 +16,8 @@ export interface DocsMarketRow {
   supplyApyBps: number;
   borrowApyBps: number;
   source: ParamSource;
+  /** Whether this market supports live on-chain trading (asset address configured). */
+  isLive: boolean;
 }
 
 export type DocsContractKey =
@@ -85,6 +87,8 @@ function toDocsMarketRow(m: Market): DocsMarketRow {
     supplyApyBps: Math.round(m.supplyApy * 100),
     borrowApyBps: Math.round(m.borrowApy * 100),
     source: hasChainSource ? "chain" : "demo",
+    // A market is live when it has a valid asset contract address configured.
+    isLive: Boolean(m.live),
   };
 }
 

@@ -9,6 +9,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "./config";
+import { getSorobanServer } from "./rpc";
 import {
   SIMULATION_SOURCE_ACCOUNT,
   SimulationError,
@@ -39,10 +40,8 @@ export function getRpcServer(custom?: rpc.Server, rpcUrl?: string): rpc.Server {
   if (custom) {
     return custom;
   }
-  const resolvedRpcUrl = rpcUrl || getSorobanRpcUrl();
-  return new rpc.Server(resolvedRpcUrl, {
-    allowHttp: resolvedRpcUrl.startsWith("http://"),
-  });
+  // Always route through the failover-aware proxy.
+  return getSorobanServer();
 }
 
 export function getSorobanRpcUrl(): string {

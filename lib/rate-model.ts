@@ -7,6 +7,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { getSorobanServer } from "@/lib/rpc";
 
 export const BPS_DENOM = 10_000n;
 export const DEFAULT_APR_BPS = 500n;
@@ -451,7 +452,8 @@ async function simulateContractRead(
       "Set NEXT_PUBLIC_LENDING_CONTRACT_ID to read rate model data."
     );
   }
-  const server = new rpc.Server(rpcUrl);
+  // Use failover-aware server for all RPC reads.
+  const server = getSorobanServer();
   const networkPassphrase =
     config.networkPassphrase || (await server.getNetwork()).passphrase;
   const transaction = new TransactionBuilder(

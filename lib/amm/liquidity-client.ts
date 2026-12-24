@@ -9,6 +9,7 @@ import {
 import { signTransaction } from "@stellar/freighter-api";
 import { config } from "@/lib/config";
 import { simulateRead } from "@/lib/soroban-read";
+import { getSorobanServer } from "@/lib/rpc";
 import { calculateBurnAmounts, calculateMintShares } from "./liquidity-math";
 import { minOutFromSlippage } from "./quote";
 import { validateFirstDeposit } from "./validate";
@@ -67,7 +68,7 @@ function requireConfiguration(): void {
 }
 
 function server(): rpc.Server {
-  return new rpc.Server(config.rpc);
+  return getSorobanServer();
 }
 
 async function readContract<T>(

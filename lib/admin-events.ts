@@ -5,6 +5,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { getSorobanServer } from "@/lib/rpc";
 import {
   type PauseType,
   type EmergencyState,
@@ -272,7 +273,7 @@ export async function getAdminEvents(
     return { events: [], cursor: "", hasMore: false };
   }
 
-  const server = new rpc.Server(rpcUrl);
+  const server = getSorobanServer();
   const startLedger = options.startLedger ?? 1;
 
   const response = await server.getEvents({

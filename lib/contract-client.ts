@@ -12,6 +12,7 @@ import {
 } from "@stellar/stellar-sdk";
 import type { xdr } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { getSorobanServer } from "@/lib/rpc";
 
 const SIMULATION_SOURCE = "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
 
@@ -31,9 +32,8 @@ export type ProtocolMetrics = {
 export type PauseType = "All" | "Deposit" | "Borrow" | "Repay" | "Withdraw" | "Liquidate" | "FlashLoan";
 
 function getRpcServer(rpcUrl?: string): rpc.Server {
-  return new rpc.Server(rpcUrl || config.rpc, {
-    allowHttp: (rpcUrl || config.rpc).startsWith("http://"),
-  });
+  // Always use the failover-aware proxy.
+  return getSorobanServer();
 }
 
 function validateContractId(contractId: string): void {

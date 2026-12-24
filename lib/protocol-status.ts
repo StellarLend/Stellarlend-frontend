@@ -21,6 +21,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "@/lib/config";
+import { getSorobanServer } from "@/lib/rpc";
 
 // ---------------------------------------------------------------------------
 // Types — mirror the contract enums
@@ -146,7 +147,7 @@ const SIMULATION_SOURCE =
   "GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH";
 
 function makeServer(): rpc.Server {
-  return new rpc.Server(config.rpc);
+  return getSorobanServer();
 }
 
 async function readPauseFlag(

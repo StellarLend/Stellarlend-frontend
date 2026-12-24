@@ -4,6 +4,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "./config";
+import { isContractId, isAccountId } from "./stellar-address";
 import { MARKETS, type Market, type MarketIsolation, type MarketSources } from "./markets";
 import { simulateRead } from "./soroban-read";
 import { STROOP_SCALE } from "./units";
@@ -254,6 +255,10 @@ export function mergeMarketParams(
     borrowCap,
     depositCapRemaining,
     minBorrow,
+    // A market is live when it has a valid on-chain asset contract address.
+    // This replaces the hard-coded `live: true` flag in MARKETS so non-XLM
+    // markets automatically become live once their address env var is set.
+    live: Boolean(chainParams && isValidAssetAddress(config.marketAssets[base.symbol] || base.address)),
     ...(isolation ? { isolation } : {}),
     sources,
   };
