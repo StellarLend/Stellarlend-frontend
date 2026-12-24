@@ -27,24 +27,9 @@ export default function FlashLoans() {
   const t = useTranslations("flashLoans");
   const locale = useLocale();
 
-  let searchParams: ReturnType<typeof useSearchParams> | null = null;
-  let router: ReturnType<typeof useRouter> | null = null;
-  let pathname: string | null = null;
-  try {
-    searchParams = useSearchParams();
-  } catch {
-    searchParams = null;
-  }
-  try {
-    router = useRouter();
-  } catch {
-    router = null;
-  }
-  try {
-    pathname = usePathname();
-  } catch {
-    pathname = null;
-  }
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
 
   const readFilterParam = (): string => {
     const fromHook = searchParams?.get("kind");
