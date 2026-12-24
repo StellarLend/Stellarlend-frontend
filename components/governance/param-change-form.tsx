@@ -11,8 +11,9 @@ import {
   type ParamChangeProposal,
   type ParamChangeSetter,
 } from "@/lib/governance";
-import { createProposal, isSigner } from "@/lib/multisig/actions";
+import { createProposal } from "@/lib/multisig/actions";
 import { decodeProposalAction } from "@/lib/multisig/decode";
+import { isSigner } from "@/lib/multisig/reads";
 import { useWallet } from "@/components/wallet";
 
 function getInitialValue(
