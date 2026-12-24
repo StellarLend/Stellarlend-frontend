@@ -92,9 +92,10 @@ export default function OraclePanel({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {priceList.map((item) => {
             const hasRecord = item.price !== null && item.timestamp !== null;
-            const formattedPrice = hasRecord && item.price !== null
-              ? formatCurrency(priceToFloat(item.price), locale, 2)
-              : null;
+            const formattedPrice =
+              item.price !== null && item.timestamp !== null
+                ? formatCurrency(priceToFloat(item.price), locale, 2)
+                : null;
             const ageDisplay = hasRecord
               ? item.ageSeconds !== null && item.ageSeconds < 0
                 ? t("clockSkew")

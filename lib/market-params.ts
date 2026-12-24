@@ -4,7 +4,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { config } from "./config";
-import { isContractId, isAccountId } from "./stellar-address";
+import { isAccountId, isContractId } from "./stellar-address";
 import { MARKETS, type Market, type MarketIsolation, type MarketSources } from "./markets";
 import { simulateRead } from "./soroban-read";
 import { STROOP_SCALE } from "./units";

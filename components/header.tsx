@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useLocale, useTranslations } from "next-intl";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { ConnectButton } from "@/components/wallet";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { MobileNav, type NavLink } from "@/components/mobile-nav";
@@ -13,6 +13,7 @@ import { REPO_URL } from "@/lib/site";
 export function Header() {
   const locale = useLocale();
   const t = useTranslations("nav");
+  const locale = useLocale();
   const vestingHref = locale === "es" ? "/es/vesting" : "/vesting";
   const bridgeHref = locale === "es" ? "/es/bridge" : "/bridge";
   const prefix = locale === "es" ? "/es" : "";

@@ -473,6 +473,7 @@ describe("GET /api/v1/markets", () => {
     });
 
     // Exhaust remaining tokens in bucket (120 req/min limit)
+    let checkedHeaders = false;
     for (let i = 0; i < 120; i++) {
       const res = await getProtocol(conditionalReq);
       if (res.status === 429) break;

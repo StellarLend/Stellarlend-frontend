@@ -10,7 +10,6 @@ import {
 import { signTransaction } from '@stellar/freighter-api';
 import { config } from '../config';
 import { isAccountId, isContractId } from '../stellar-address';
-import { isValidGAddress } from '../api/address';
 import { toBaseUnits } from '../amount';
 import { computeApprovalBindingHash, verifyAuthEntryBinding } from './binding';
 import {
@@ -22,7 +21,7 @@ import {
 import { parseMultisigError } from './types';
 import { getRpcServer, pollTransactionStatus } from '../rpc-tx';
 
-export { isValidGAddress };
+export { isSigner };
 
 export const MULTISIG_POLL_TIMEOUT_MS = 30_000;
 export const MULTISIG_POLL_INTERVAL_MS = 2_000;
@@ -78,7 +77,7 @@ export interface BatchExecuteResult {
 export function isValidStellarAddress(address?: string | null): boolean {
   if (!address || typeof address !== 'string') return false;
   const trimmed = address.trim();
-  return isContractId(trimmed) || isValidGAddress(trimmed);
+  return isContractId(trimmed) || isAccountId(trimmed);
 }
 
 function toUtf8Bytes(str: string): Uint8Array {
@@ -121,7 +120,7 @@ export function buildProposalArgs(
     const encodedSigners: xdr.ScVal[] = [];
     for (const rawSigner of p.signers) {
       const signer = typeof rawSigner === 'string' ? rawSigner.trim() : '';
-      if (!isValidGAddress(signer)) {
+      if (!isAccountId(signer)) {
         throw new Error(`Invalid signer G-address: "${rawSigner}"`);
       }
       if (seen.has(signer)) {
