@@ -1,13 +1,19 @@
+// @vitest-environment node
 import { Address, nativeToScVal, rpc } from "@stellar/stellar-sdk";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
+  LENDING_EVENT_TOPICS,
   decodeLendingEvent,
   formatLendingAmount,
   formatRelativeTime,
   getLendingEvents,
   getTxExplorerUrl,
+  topicFilters,
   type RawEventRecord,
 } from "./events";
+import { FLASH_EVENT_TOPICS } from "./flash-events";
+import eventFixtures from "./events.fixtures.json";
+import topicSnapshot from "./events.topics.snapshot.json";
 
 const userA = Address.fromString("GA5WUJ54Z23KILLCUOUNAKTPBVZWKMQVO4O6EQ5GHLAERIMLLHNCSKYH");
 const userB = Address.fromString("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
@@ -210,6 +216,123 @@ describe("lib/events", () => {
       expect(typeof decoded?.amount).toBe("bigint");
       expect(typeof decoded?.after).toBe("bigint");
     });
+
+    it("decodes current two-segment Deposit event with [sym('Deposit'), addr] topics", () => {
+      const decoded = decodeLendingEvent(
+        eventFixtures.lending.current.deposit as RawEventRecord,
+        eventFixtures.meta.userA
+      );
+      expect(decoded).toEqual({
+        id: "deposit-current-1",
+        kind: "deposit",
+        user: eventFixtures.meta.userA,
+        amount: BigInt(50_000_000),
+        after: BigInt(150_000_000),
+        timestamp: eventFixtures.meta.timestamp,
+        ledger: 100501,
+        txHash: "1".repeat(64),
+        transactionIndex: 2,
+        operationIndex: 1,
+      });
+    });
+
+    it("decodes all current two-segment base64 lending fixtures", () => {
+      const withdraw = decodeLendingEvent(eventFixtures.lending.current.withdraw as RawEventRecord);
+      const borrow = decodeLendingEvent(eventFixtures.lending.current.borrow as RawEventRecord);
+      const repay = decodeLendingEvent(eventFixtures.lending.current.repay as RawEventRecord);
+
+      expect(withdraw).toMatchObject({
+        kind: "withdraw",
+        user: eventFixtures.meta.userA,
+        amount: BigInt(20_000_000),
+        after: BigInt(130_000_000),
+      });
+      expect(borrow).toMatchObject({
+        kind: "borrow",
+        user: eventFixtures.meta.userA,
+        amount: BigInt(80_000_000),
+        after: BigInt(80_000_000),
+      });
+      expect(repay).toMatchObject({
+        kind: "repay",
+        user: eventFixtures.meta.userA,
+        amount: BigInt(30_000_000),
+        after: BigInt(50_000_000),
+      });
+    });
+
+    it("still decodes legacy base64 DepositEvent and other *Event fixtures", () => {
+      const deposit = decodeLendingEvent(
+        eventFixtures.lending.legacy.deposit as RawEventRecord,
+        eventFixtures.meta.userA
+      );
+      const withdraw = decodeLendingEvent(eventFixtures.lending.legacy.withdraw as RawEventRecord);
+      const borrow = decodeLendingEvent(eventFixtures.lending.legacy.borrow as RawEventRecord);
+      const repay = decodeLendingEvent(eventFixtures.lending.legacy.repay as RawEventRecord);
+
+      expect(deposit).toMatchObject({
+        id: "deposit-legacy-1",
+        kind: "deposit",
+        user: eventFixtures.meta.userA,
+        amount: BigInt(50_000_000),
+        after: BigInt(150_000_000),
+      });
+      expect(withdraw?.kind).toBe("withdraw");
+      expect(borrow?.kind).toBe("borrow");
+      expect(repay?.kind).toBe("repay");
+    });
+  });
+
+  describe("topicFilters", () => {
+    it("uses symbol ScVal XDR with wildcard user segment when no user is given", () => {
+      const filters = topicFilters();
+      const expectedCurrent = LENDING_EVENT_TOPICS.current.map((name) => [
+        nativeToScVal(name, { type: "symbol" }).toXDR("base64"),
+        "*",
+      ]);
+      const expectedLegacy = LENDING_EVENT_TOPICS.legacy.map((name) => [
+        nativeToScVal(name, { type: "symbol" }).toXDR("base64"),
+      ]);
+
+      expect(filters).toEqual([...expectedCurrent, ...expectedLegacy]);
+    });
+
+    it("puts the user address XDR in segment 2 when a user address is provided", () => {
+      const userAddrXdr = userA.toScVal().toXDR("base64");
+      const filters = topicFilters(userA.toString());
+
+      for (const name of LENDING_EVENT_TOPICS.current) {
+        const symXdr = nativeToScVal(name, { type: "symbol" }).toXDR("base64");
+        expect(filters).toContainEqual([symXdr, userAddrXdr]);
+      }
+      for (const name of LENDING_EVENT_TOPICS.legacy) {
+        const symXdr = nativeToScVal(name, { type: "symbol" }).toXDR("base64");
+        expect(filters).toContainEqual([symXdr]);
+      }
+    });
+  });
+
+  describe("event topics snapshot drift check", () => {
+    it("matches lib/events.topics.snapshot.json exactly", () => {
+      expect({
+        lending: {
+          current: [...LENDING_EVENT_TOPICS.current],
+          legacy: [...LENDING_EVENT_TOPICS.legacy],
+        },
+        flash: {
+          current: [...FLASH_EVENT_TOPICS.current],
+          legacy: [...FLASH_EVENT_TOPICS.legacy],
+        },
+      }).toEqual({
+        lending: topicSnapshot.lending,
+        flash: topicSnapshot.flash,
+      });
+    });
+
+    it("detects drift when a topic name is removed", () => {
+      const truncated = LENDING_EVENT_TOPICS.current.slice(1);
+      expect(truncated).not.toEqual(topicSnapshot.lending.current);
+    });
   });
 
   describe("formatLendingAmount", () => {
@@ -274,6 +397,16 @@ describe("lib/events", () => {
           limit: 10,
         })
       );
+      const sentRequest = mockGetEvents.mock.calls[0]?.[0];
+      const sentTopics = sentRequest?.filters?.flatMap((f) => f.topics ?? []) ?? [];
+      const userAddrXdr = userA.toScVal().toXDR("base64");
+      expect(sentTopics).toContainEqual([
+        nativeToScVal("Deposit", { type: "symbol" }).toXDR("base64"),
+        userAddrXdr,
+      ]);
+      for (const filter of sentRequest?.filters ?? []) {
+        expect(filter.topics?.length ?? 0).toBeLessThanOrEqual(5);
+      }
       expect(result.cursor).toBe("next-cursor-token");
       expect(result.hasMore).toBe(false);
     });
