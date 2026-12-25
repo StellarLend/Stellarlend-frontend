@@ -16,6 +16,7 @@ export async function generateMetadata({
     path: "/admin/emergency",
     title: t("title"),
     description: t("description"),
+    noIndex: true,
   });
 }
 
