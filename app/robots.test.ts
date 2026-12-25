@@ -7,7 +7,7 @@ describe("robots metadata route", () => {
     expect(robots()).toEqual({
       rules: {
         userAgent: "*",
-        disallow: ["/admin/", "/api/"],
+        disallow: ["/admin/", "/es/admin/", "/api/"],
       },
       sitemap: `${getSiteUrl()}/sitemap.xml`,
     });

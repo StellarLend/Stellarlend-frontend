@@ -55,6 +55,7 @@ export type BuildMetadataInput = {
   path: string;
   title: string;
   description: string;
+  noIndex?: boolean;
 };
 
 function isLocale(locale: string): locale is Locale {
@@ -84,6 +85,7 @@ export function buildMetadata({
   path,
   title,
   description,
+  noIndex,
 }: BuildMetadataInput): Metadata {
   if (!isLocale(locale)) {
     throw new Error(`Unsupported locale: ${locale}`);
@@ -123,6 +125,7 @@ export function buildMetadata({
       title,
       description,
     },
+    ...(noIndex ? { robots: { index: false, follow: false } } : {}),
   };
 }
 
