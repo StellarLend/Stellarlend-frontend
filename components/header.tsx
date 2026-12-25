@@ -3,6 +3,7 @@
 import React from "react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ConnectButton } from "@/components/wallet";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { MobileNav, type NavLink } from "@/components/mobile-nav";
@@ -13,8 +14,11 @@ import { REPO_URL } from "@/lib/site";
 export function Header() {
   const locale = useLocale();
   const t = useTranslations("nav");
-  const vestingHref = locale === "es" ? "/es/vesting" : "/vesting";
-  const bridgeHref = locale === "es" ? "/es/bridge" : "/bridge";
+  const pathname = usePathname() ?? "/";
+
+  // Strip the /es locale prefix to get the bare path for active-link matching.
+  const barePath = pathname.replace(/^\/es(?=\/|$)/, "") || "/";
+
   const prefix = locale === "es" ? "/es" : "";
   const links: NavLink[] = [
     { key: "markets", href: `${prefix}/markets`, label: t("markets") },
@@ -23,6 +27,7 @@ export function Header() {
     { key: "liquidate", href: `${prefix}/liquidate`, label: t("liquidate") },
     { key: "amm", href: `${prefix}/amm`, label: t("amm") },
     { key: "governance", href: `${prefix}/governance`, label: t("governance") },
+    { key: "multisig", href: `${prefix}/multisig`, label: t("multisig") },
     { key: "docs", href: `${prefix}/docs`, label: t("docs") },
     {
       key: "github",
@@ -31,6 +36,19 @@ export function Header() {
       external: true,
     },
   ];
+
+  /**
+   * Returns true when the given link's bare path matches the current route.
+   * Nested routes are matched by prefix so /multisig/12 activates Multisig.
+   * External links (GitHub) are never active.
+   */
+  function isActive(link: NavLink): boolean {
+    if (link.external) return false;
+    // Strip the locale prefix from the link href the same way we strip it
+    // from the current pathname so both sides are always locale-neutral.
+    const linkBare = link.href.replace(/^\/es(?=\/|$)/, "") || "/";
+    return barePath === linkBare || barePath.startsWith(`${linkBare}/`);
+  }
 
   return (
     <>
@@ -57,7 +75,12 @@ export function Header() {
                 {link.label}
               </a>
             ) : (
-              <Link key={link.key} href={link.href} className="hover:text-white">
+              <Link
+                key={link.key}
+                href={link.href}
+                aria-current={isActive(link) ? "page" : undefined}
+                className={`hover:text-white${isActive(link) ? " text-[var(--acc)] font-semibold" : ""}`}
+              >
                 {link.label}
               </Link>
             ),
