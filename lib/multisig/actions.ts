@@ -21,6 +21,7 @@ import {
 } from './reads';
 import { parseMultisigError } from './types';
 import { getRpcServer, pollTransactionStatus } from '../rpc-tx';
+import { summariseSimulation, type ConfirmSignReview } from '../sign-review';
 
 export { isValidGAddress };
 
@@ -222,6 +223,8 @@ export interface ActionOptions {
   customRpcServer?: rpc.Server;
   simulatedAuthEntries?: any[]; // for testing
   knownSigners?: string[];
+  /** Shows the simulated fee, resources and auth entries before signing. */
+  confirmSimulation?: ConfirmSignReview;
 }
 
 /**
@@ -294,10 +297,16 @@ export async function executeMultisigWrite(
     }
   }
 
-  // 5. Assemble prepared transaction
+  // 5. Let the user review the simulated fee, resources and auth entries
+  if (options.confirmSimulation) {
+    const confirmed = await options.confirmSimulation(summariseSimulation(simulated, tx));
+    if (!confirmed) throw new Error('Transaction cancelled.');
+  }
+
+  // 6. Assemble prepared transaction
   const preparedTx = rpc.assembleTransaction(tx, simulated).build();
 
-  // 6. Request Freighter signature
+  // 7. Request Freighter signature
   const signRes = await freighter(preparedTx.toXDR(), {
     networkPassphrase,
   });
@@ -308,7 +317,7 @@ export async function executeMultisigWrite(
 
   const signedXdr = typeof signRes === 'string' ? signRes : (signRes as any).signedTxXdr;
 
-  // 7. Submit to network
+  // 8. Submit to network
   const sendRes = await rpcServer.sendTransaction(
     TransactionBuilder.fromXDR(signedXdr, networkPassphrase) as any
   );
@@ -317,7 +326,7 @@ export async function executeMultisigWrite(
     throw new Error(`Transaction submission rejected: ${sendRes.errorResult?.toXDR('base64') || 'Unknown error'}`);
   }
 
-  // 8. Poll confirmation
+  // 9. Poll confirmation
   const txResponse = await pollTransactionStatus(sendRes.hash, {
     server: rpcServer,
     timeoutMs: MULTISIG_POLL_TIMEOUT_MS,

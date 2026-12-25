@@ -199,6 +199,41 @@ describe("lending client", () => {
     expect(mocks.signTransaction).not.toHaveBeenCalled();
   });
 
+  it("returns cancelled without opening the wallet when the review is declined", async () => {
+    const confirmSimulation = vi.fn(async () => false);
+    const result = await submitLendingAction(
+      "GUSER",
+      "deposit",
+      10_000_000n,
+      {
+        signTransaction: mocks.signTransaction,
+        networkPassphrase: "testnet-passphrase",
+        confirmSimulation,
+      }
+    );
+    expect(confirmSimulation).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ status: "cancelled", hash: null, error: null });
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
+    expect(mocks.sendTransaction).not.toHaveBeenCalled();
+  });
+
+  it("signs when the review is confirmed", async () => {
+    const confirmSimulation = vi.fn(async () => true);
+    const result = await submitLendingAction(
+      "GUSER",
+      "deposit",
+      10_000_000n,
+      {
+        signTransaction: mocks.signTransaction,
+        networkPassphrase: "testnet-passphrase",
+        confirmSimulation,
+      }
+    );
+    expect(confirmSimulation).toHaveBeenCalledTimes(1);
+    expect(mocks.signTransaction).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe("confirmed");
+  });
+
   it("reports failed transaction status with the decoded contract error", async () => {
     mocks.transactionResult = "FAILED";
     const result = await submitLendingAction(
