@@ -3,10 +3,7 @@ import { connectFreighterViaPicker, setupFreighterMock, mockHorizonAccount } fro
 
 const TEST_ADDRESS = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
-// TODO(ci): re-enable — the flow trades USDC, but components/markets-app.tsx only
-// marks XLM as live (USDC/EURC/BTC render "Coming soon" with no Trade button), so the
-// spec cannot open a USDC trade panel. Rewrite it around the XLM market.
-test.describe.fixme("Demo Trading Flows", () => {
+test.describe("Demo Trading Flows", () => {
   test.beforeEach(async ({ context }) => {
     await context.clearCookies();
   });
@@ -22,82 +19,97 @@ test.describe.fixme("Demo Trading Flows", () => {
     await connectFreighterViaPicker(page);
     await expect(page.getByText("GA5ZSEJY...K4KZVN")).toBeVisible();
 
-    // 1. Select USDC trade button
-    const usdcRow = page.locator("tr").filter({ hasText: "USDC" });
-    await usdcRow.getByRole("button", { name: /^Trade/ }).click();
-
-    // Ensure Trade panel appears
-    await expect(page.getByRole("heading", { name: "USDC" })).toBeVisible();
-
-    // Supply 100 USDC
-    await page.getByRole("tab", { name: "Supply", exact: true }).click();
-    const amountInput = page.getByRole("textbox", { name: /Amount in USDC/i });
-    await amountInput.fill("100");
-    await page.getByRole("button", { name: "Confirm Supply" }).click();
-
-    // Verify success status
-    await expect(page.getByRole("status")).toHaveText(/Supply of 100 USDC recorded \(demo ledger\)\./);
-
-    // 2. Select XLM and borrow within limit
-    const xlmRow = page.locator("tr").filter({ hasText: "XLM" });
+    // 1. Select XLM (the only live market) from its row. Scope to the markets
+    // table: the portfolio-risk table also has an XLM row once positions exist.
+    const marketsTable = page.getByRole("table", { name: "Markets" });
+    const xlmRow = marketsTable.locator("tr").filter({ hasText: "XLM" });
     await xlmRow.getByRole("button", { name: /^Trade/ }).click();
-    await expect(page.getByRole("heading", { name: "XLM" })).toBeVisible();
 
-    await page.getByRole("tab", { name: "Borrow", exact: true }).click();
-    const xlmInput = page.getByRole("textbox", { name: /Amount in XLM/i });
-    // XLM price is $0.12. 100 USDC collateral (LTV 0.8) allows up to $80 borrow limit.
-    // 50 XLM = $6, well within $80 limit.
-    await xlmInput.fill("50");
-    await page.getByRole("button", { name: "Confirm Borrow" }).click();
-    await expect(page.getByRole("status")).toHaveText(/Borrow of 50 XLM recorded \(demo ledger\)\./);
+    // Scope every assertion to the trade panel: several role=status nodes exist
+    // on the page (toasts, empty states), and errors use role=alert.
+    const panel = page.getByRole("region", { name: "XLM" });
+    await expect(panel.getByRole("heading", { name: "XLM" })).toBeVisible();
 
-    // 3. Rejection 1: Try to borrow over limit
-    // Try to borrow 1,000,000 XLM
-    await xlmInput.fill("1000000");
-    await page.getByRole("button", { name: "Confirm Borrow" }).click();
-    await expect(page.getByRole("status")).toHaveText(
-      "Borrow exceeds your borrowing limit. Supply more collateral."
+    // 2. Supply 100 XLM
+    await panel.getByRole("tab", { name: "Supply", exact: true }).click();
+    const amountInput = panel.getByRole("textbox", { name: /Amount in XLM/i });
+    await amountInput.fill("100");
+    await panel.getByRole("button", { name: "Confirm Supply" }).click();
+
+    await expect(panel.getByRole("status")).toHaveText(
+      /Supply of 100 XLM recorded \(demo ledger\)\./
     );
 
-    // 4. Rejection 2: Try to repay more than borrowed
-    await page.getByRole("tab", { name: "Repay", exact: true }).click();
-    await xlmInput.fill("100"); // currently borrowed is 50
-    await page.getByRole("button", { name: "Confirm Repay" }).click();
-    await expect(page.getByRole("status")).toHaveText("Cannot repay more than borrowed.");
+    // The XLM price comes from the market row, so the borrow amounts below do
+    // not depend on a hard-coded price.
+    const priceCell = xlmRow.locator("td").nth(2);
+    const xlmPrice = Number((await priceCell.innerText()).replace(/[^0-9.]/g, ""));
 
-    // 5. Repay the 50 XLM borrowed
-    await xlmInput.fill("50");
-    await page.getByRole("button", { name: "Confirm Repay" }).click();
-    await expect(page.getByRole("status")).toHaveText(/Repay of 50 XLM recorded \(demo ledger\)\./);
+    // 3. Read the remaining borrow capacity after the supply and borrow well
+    //    below it (half of the capacity).
+    await panel.getByRole("tab", { name: "Borrow", exact: true }).click();
+    const capacityText = await page.getByTestId("portfolio-risk-borrow-capacity").innerText();
+    const capacityUsd = Number(capacityText.replace(/[^0-9.]/g, ""));
+    expect(capacityUsd).toBeGreaterThan(0);
 
-    // 6. Withdraw from USDC supply
-    await usdcRow.getByRole("button", { name: /^Trade/ }).click();
-    await expect(page.getByRole("heading", { name: "USDC" })).toBeVisible();
+    const withinLimitAmount = Math.floor(capacityUsd / 2 / xlmPrice);
+    expect(withinLimitAmount).toBeGreaterThan(0);
+    await amountInput.fill(String(withinLimitAmount));
+    await panel.getByRole("button", { name: "Confirm Borrow" }).click();
+    await expect(panel.getByRole("status")).toHaveText(
+      new RegExp(
+        `Borrow of ${withinLimitAmount} XLM recorded \\(demo ledger\\)\\.`
+      )
+    );
 
-    // Rejection 3: Try to withdraw more than supplied
-    await page.getByRole("tab", { name: "Withdraw", exact: true }).click();
-    const usdcInput = page.getByRole("textbox", { name: /Amount in USDC/i });
-    await usdcInput.fill("200");
-    await page.getByRole("button", { name: "Confirm Withdraw" }).click();
-    await expect(page.getByRole("status")).toHaveText("Cannot withdraw more than supplied.");
+    // 4. Reject a borrow over the limit, derived from the shown borrow capacity.
+    const overLimitAmount = Math.ceil(capacityUsd / xlmPrice) + 10;
+    await amountInput.fill(String(overLimitAmount));
+    await panel.getByRole("button", { name: "Confirm Borrow" }).click();
+    await expect(
+      panel.getByRole("alert").filter({ hasText: "Borrow exceeds your borrowing limit." })
+    ).toHaveText("Borrow exceeds your borrowing limit. Supply more collateral.");
 
-    // Valid withdraw: withdraw 40 USDC
-    await usdcInput.fill("40");
-    await page.getByRole("button", { name: "Confirm Withdraw" }).click();
-    await expect(page.getByRole("status")).toHaveText(/Withdraw of 40 USDC recorded \(demo ledger\)\./);
+    // 5. Reject a repay larger than the borrowed amount.
+    await panel.getByRole("tab", { name: "Repay", exact: true }).click();
+    const overRepayAmount = withinLimitAmount + 1;
+    await amountInput.fill(String(overRepayAmount));
+    await panel.getByRole("button", { name: "Confirm Repay" }).click();
+    await expect(
+      panel.getByRole("alert").filter({ hasText: "Cannot repay more than borrowed." })
+    ).toHaveText("Cannot repay more than borrowed.");
 
-    // 7. Verify demo positions persist across reload
-    // Remaining USDC supply should be 60.0000
-    await expect(usdcRow).toContainText("+60");
+    // 6. Repay the borrowed amount.
+    await amountInput.fill(String(withinLimitAmount));
+    await panel.getByRole("button", { name: "Confirm Repay" }).click();
+    await expect(panel.getByRole("status")).toHaveText(
+      new RegExp(`Repay of ${withinLimitAmount} XLM recorded \\(demo ledger\\)\\.`)
+    );
 
+    // 7. Reject a withdrawal larger than the supplied amount.
+    await panel.getByRole("tab", { name: "Withdraw", exact: true }).click();
+    await amountInput.fill("1000");
+    await panel.getByRole("button", { name: "Confirm Withdraw" }).click();
+    await expect(
+      panel.getByRole("alert").filter({ hasText: "Cannot withdraw more than supplied." })
+    ).toHaveText("Cannot withdraw more than supplied.");
+
+    // 8. Withdraw 40 XLM, leaving 60 XLM supplied.
+    await amountInput.fill("40");
+    await panel.getByRole("button", { name: "Confirm Withdraw" }).click();
+    await expect(panel.getByRole("status")).toHaveText(
+      /Withdraw of 40 XLM recorded \(demo ledger\)\./
+    );
+
+    // 9. The position row reflects the remaining supply.
+    await expect(xlmRow).toContainText("+60");
+
+    // 10. Positions persist across a reload (localStorage demo ledger). The
+    // wallet auto-reconnects, so wait for the address before reading positions.
     await page.reload();
-
-    // Re-connect wallet (since wallet connection in React state is per-session)
-    await connectFreighterViaPicker(page);
     await expect(page.getByText("GA5ZSEJY...K4KZVN")).toBeVisible();
 
-    // Re-verify after reload that persisted positions for TEST_ADDRESS are loaded
-    const usdcRowAfter = page.locator("tr").filter({ hasText: "USDC" });
-    await expect(usdcRowAfter).toContainText("+60");
+    const xlmRowAfter = marketsTable.locator("tr").filter({ hasText: "XLM" });
+    await expect(xlmRowAfter).toContainText("+60");
   });
 });
