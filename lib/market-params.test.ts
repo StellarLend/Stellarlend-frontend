@@ -101,6 +101,12 @@ describe("lib/market-params", () => {
       expect(merged.sources?.supplyCap).toBe("demo");
     });
 
+    it("keeps a demo market live when no lending contract is configured", () => {
+      const liveBase: Market = { ...baseMarket, live: true };
+      expect(mergeMarketParams(liveBase, null, null, null, null).live).toBe(true);
+      expect(mergeMarketParams(baseMarket, null, null, null, null).live).toBe(false);
+    });
+
     it("gives chain parameters precedence over demo parameters and labels sources as 'chain'", () => {
       const chainParams: OnChainAssetParams = {
         asset: "CA3D5KRYMCMCZVACQAHQ6W7ICKAWBKMXCGVJQAXY3ZBA5DBWNXOEAAOR",
