@@ -1303,5 +1303,25 @@
     "grantClaimed": "Reclamado",
     "grantClaimable": "Reclamable",
     "grantStart": "Inicio"
+  },
+  "signReview": {
+    "title": "Revisa antes de firmar",
+    "description": "Revisa este resultado de simulación antes de que tu billetera pida una firma.",
+    "contract": "Contrato",
+    "method": "Método",
+    "arguments": "Argumentos",
+    "noArguments": "Sin argumentos",
+    "fee": "Comisión total",
+    "feeBreakdown": "Base {base} + recursos {resource}",
+    "highFee": "Esta comisión es más alta de lo habitual.",
+    "resources": "Recursos",
+    "instructions": "Instrucciones",
+    "readBytes": "Bytes leídos",
+    "writeBytes": "Bytes escritos",
+    "authEntries": "Autorizaciones",
+    "noAuthEntries": "Sin autorizaciones",
+    "authEntry": "{address} autoriza {method} en {contract}",
+    "confirm": "Confirmar y firmar",
+    "cancel": "Cancelar"
   }
 }

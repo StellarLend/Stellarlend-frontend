@@ -69,6 +69,7 @@ import {
 import OraclePanel from "./oracle-panel";
 import { PortfolioRisk } from "./portfolio-risk";
 import { useOracleGuard } from "@/hooks/use-oracle-guard";
+import { useSignReview } from "@/hooks/use-sign-review";
 import { TradePreview } from "./trade-preview";
 import {
   buildDemoRateModelSnapshot,
@@ -221,6 +222,8 @@ function MarketsAppInner() {
   }, [address, configured, t]);
   const [markets, setMarkets] = useState<Market[]>(MARKETS);
   const [loadingParams, setLoadingParams] = useState(true);
+  // Shows the simulated fee, resources and auth entries before every signature.
+  const { confirm: confirmSignReview, dialog: signReviewDialog } = useSignReview();
 
   // Concurrently fetch live market params (LTV, thresholds, caps) without blocking table rendering
   useEffect(() => {
@@ -560,7 +563,11 @@ function MarketsAppInner() {
             address,
             action,
             n,
-            { signTransaction, networkPassphrase: config.networkPassphrase },
+            {
+              signTransaction,
+              networkPassphrase: config.networkPassphrase,
+              confirmSimulation: confirmSignReview,
+            },
             (updatedTx) => {
               setTx(updatedTx);
               addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
@@ -581,7 +588,11 @@ function MarketsAppInner() {
             action,
             assetAddress,
             n,
-            { signTransaction, networkPassphrase: config.networkPassphrase },
+            {
+              signTransaction,
+              networkPassphrase: config.networkPassphrase,
+              confirmSimulation: confirmSignReview,
+            },
             (updatedTx) => {
               setTx(updatedTx);
               addToast({ id: toastId, action, symbol: sel.symbol, tx: updatedTx });
@@ -1399,6 +1410,8 @@ function MarketsAppInner() {
           {t("resetDemo")}
         </Button>
       </div>
+
+      {signReviewDialog}
     </div>
   );
 }

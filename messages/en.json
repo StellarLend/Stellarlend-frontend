@@ -1303,5 +1303,25 @@
     "grantClaimed": "Claimed",
     "grantClaimable": "Claimable",
     "grantStart": "Start"
+  },
+  "signReview": {
+    "title": "Review before you sign",
+    "description": "Check this simulation result before your wallet asks for a signature.",
+    "contract": "Contract",
+    "method": "Method",
+    "arguments": "Arguments",
+    "noArguments": "No arguments",
+    "fee": "Total fee",
+    "feeBreakdown": "Base {base} + resource {resource}",
+    "highFee": "This fee is higher than usual.",
+    "resources": "Resources",
+    "instructions": "Instructions",
+    "readBytes": "Read bytes",
+    "writeBytes": "Write bytes",
+    "authEntries": "Authorisations",
+    "noAuthEntries": "No authorisations",
+    "authEntry": "{address} authorises {method} on {contract}",
+    "confirm": "Confirm and sign",
+    "cancel": "Cancel"
   }
 }
