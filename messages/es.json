@@ -16,7 +16,8 @@
     "governance": "Gobernanza",
     "amm": "AMM",
     "vesting": "Vesting",
-    "liquidate": "Liquidar"
+    "liquidate": "Liquidar",
+    "multisig": "Multisig"
   },
   "errors": {
     "boundary": {
