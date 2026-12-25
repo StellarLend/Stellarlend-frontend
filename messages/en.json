@@ -1026,7 +1026,24 @@
     "txSuccessHeading": "Liquidation submitted",
     "viewOnExplorer": "View transaction",
     "errorHeading": "Liquidation failed",
-    "lookupError": "Could not load position"
+    "lookupError": "Could not load position",
+    "candidates": {
+      "heading": "Liquidation candidates",
+      "scannedThrough": "Scanned through ledger {ledger}",
+      "hideHealthy": "Hide healthy",
+      "refresh": "Refresh",
+      "scanning": "Scanning…",
+      "scanError": "Scan failed",
+      "empty": "No recent borrowers found.",
+      "colAddress": "Address",
+      "colHealth": "Health",
+      "colDebt": "Debt",
+      "colStatus": "Status",
+      "liquidatable": "Liquidatable",
+      "select": "Select",
+      "selectAriaLabel": "Select borrower {address}",
+      "refreshAriaLabel": "Refresh candidates"
+    }
   },
   "meta": {
     "home": {

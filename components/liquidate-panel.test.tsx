@@ -92,6 +92,18 @@ vi.mock("@/lib/config", () => ({
   explorer: { tx: (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}` },
 }));
 
+// Mock the candidates hook so the panel tests don't require a live RPC scan.
+vi.mock("@/hooks/use-liquidation-candidates", () => ({
+  useLiquidationCandidates: () => ({
+    candidates: [],
+    latestLedger: null,
+    isLoading: false,
+    isError: false,
+    error: null,
+    refresh: vi.fn(),
+  }),
+}));
+
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
@@ -564,5 +576,108 @@ describe("lookup error", () => {
     expect(
       await screen.findByText(/could not load position/i),
     ).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Liquidation candidates integration with the panel
+// ---------------------------------------------------------------------------
+
+import { useLiquidationCandidates } from "@/hooks/use-liquidation-candidates";
+
+const mockUseLiquidationCandidates = vi.mocked(useLiquidationCandidates);
+
+describe("liquidation candidates table", () => {
+  const CANDIDATE_ADDRESS =
+    "GCANDIDATEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+  function renderWithCandidates(
+    candidates: ReturnType<typeof useLiquidationCandidates>["candidates"],
+  ) {
+    mockUseLiquidationCandidates.mockReturnValue({
+      candidates,
+      latestLedger: 55_000,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refresh: vi.fn(),
+    });
+    return renderPanel();
+  }
+
+  it("renders the candidates heading", () => {
+    renderWithCandidates([]);
+    expect(
+      screen.getByRole("heading", { name: /liquidation candidates/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the scanned-through ledger number when candidates are loaded", () => {
+    renderWithCandidates([]);
+    expect(screen.getByText(/55[\s,.]?000|55000/)).toBeInTheDocument();
+  });
+
+  it("renders a row for each candidate", () => {
+    renderWithCandidates([
+      {
+        address: CANDIDATE_ADDRESS,
+        healthFactor: 7_000n,
+        debtAmount: 5_000_000n,
+        liquidatable: true,
+        error: false,
+      },
+    ]);
+    expect(screen.getAllByTestId("candidate-row")).toHaveLength(1);
+  });
+
+  it("clicking a candidate row fills the borrower input and triggers a lookup", async () => {
+    renderWithCandidates([
+      {
+        address: CANDIDATE_ADDRESS,
+        healthFactor: 7_000n,
+        debtAmount: 5_000_000n,
+        liquidatable: true,
+        error: false,
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(CANDIDATE_ADDRESS) }));
+
+    await waitFor(() =>
+      expect(mocks.getBorrowerPosition).toHaveBeenCalledWith(CANDIDATE_ADDRESS),
+    );
+
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    expect(input.value).toBe(CANDIDATE_ADDRESS);
+  });
+
+  it("marks liquidatable rows with a 'liquidatable' badge", () => {
+    renderWithCandidates([
+      {
+        address: CANDIDATE_ADDRESS,
+        healthFactor: 7_000n,
+        debtAmount: 5_000_000n,
+        liquidatable: true,
+        error: false,
+      },
+    ]);
+    expect(screen.getByText(/liquidatable/i)).toBeInTheDocument();
+    const row = screen.getByTestId("candidate-row");
+    expect(row).toHaveAttribute("data-liquidatable", "true");
+  });
+
+  it("healthy rows do not have the liquidatable badge", () => {
+    renderWithCandidates([
+      {
+        address: CANDIDATE_ADDRESS,
+        healthFactor: 15_000n,
+        debtAmount: 5_000_000n,
+        liquidatable: false,
+        error: false,
+      },
+    ]);
+    const row = screen.getByTestId("candidate-row");
+    expect(row).toHaveAttribute("data-liquidatable", "false");
+    expect(screen.queryByText(/^liquidatable$/i)).toBeNull();
   });
 });
