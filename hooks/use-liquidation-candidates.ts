@@ -20,6 +20,13 @@ export interface UseLiquidationCandidatesReturn {
   refresh: () => void;
 }
 
+/** Runs one scan; an aborted scan throws so a partial result is never cached. */
+async function runScan(controller: AbortController): Promise<ScanLiquidationCandidatesResult> {
+  const result = await scanLiquidationCandidates({ signal: controller.signal });
+  if (controller.signal.aborted) throw new Error("Liquidation scan aborted");
+  return result;
+}
+
 /**
  * Scans recent borrow/repay events to build a ranked table of liquidation
  * candidates. The scan is aborted when the component that calls this hook
@@ -43,7 +50,7 @@ export function useLiquidationCandidates(): UseLiquidationCandidatesReturn {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-      return scanLiquidationCandidates({ signal: controller.signal });
+      return runScan(controller);
     },
     staleTime: Infinity,   // never auto-refetch; user drives refresh manually
     retry: false,
@@ -57,8 +64,10 @@ export function useLiquidationCandidates(): UseLiquidationCandidatesReturn {
       queryFn: async () => {
         const controller = new AbortController();
         abortRef.current = controller;
-        return scanLiquidationCandidates({ signal: controller.signal });
+        return runScan(controller);
       },
+    }).catch(() => {
+      // The query state already holds the error; an aborted scan needs no report.
     });
   }
 

@@ -1,36 +1,51 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Market } from "./markets";
 
-const mockConfig = {
-  network: "testnet",
-  lendingId: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-  oracleId: "",
-  tokenId: "CBGTGJ7N722645526455264552645526455264552645526455264552",
-  multisigId: "",
-  ammId: "",
-  ammTokenAId: "",
-  ammTokenBId: "",
-};
+// Hoisted so the vi.mock factories below can use them.
+const {
+  mockConfig,
+  mockExplorer,
+  mockIsValidContractAddress,
+  mockFetchLiveMarketParams,
+} = vi.hoisted(() => {
+  const mockConfig = {
+    network: "testnet",
+    lendingId: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    oracleId: "",
+    tokenId: "CBGTGJ7N722645526455264552645526455264552645526455264552",
+    multisigId: "",
+    ammId: "",
+    ammTokenAId: "",
+    ammTokenBId: "",
+  };
 
-const mockExplorer = {
-  contract: vi.fn((id: string) =>
-    id.startsWith("C") && id.length === 56
-      ? `https://stellar.expert/explorer/testnet/contract/${id}`
-      : null
-  ),
-};
+  const mockExplorer = {
+    contract: vi.fn((id: string) =>
+      id.startsWith("C") && id.length === 56
+        ? `https://stellar.expert/explorer/testnet/contract/${id}`
+        : null
+    ),
+  };
 
-const mockIsValidContractAddress = vi.fn(
-  (id?: string) => Boolean(id && id.startsWith("C") && id.length === 56)
-);
+  const mockIsValidContractAddress = vi.fn(
+    (id?: string) => Boolean(id && id.startsWith("C") && id.length === 56)
+  );
+
+  const mockFetchLiveMarketParams = vi.fn();
+
+  return {
+    mockConfig,
+    mockExplorer,
+    mockIsValidContractAddress,
+    mockFetchLiveMarketParams,
+  };
+});
 
 vi.mock("./config", () => ({
   config: mockConfig,
   explorer: mockExplorer,
   isValidContractAddress: mockIsValidContractAddress,
 }));
-
-const mockFetchLiveMarketParams = vi.fn();
 
 vi.mock("./market-params", () => ({
   fetchLiveMarketParams: mockFetchLiveMarketParams,

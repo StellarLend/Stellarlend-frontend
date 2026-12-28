@@ -94,14 +94,14 @@ vi.mock("@/lib/config", () => ({
 
 // Mock the candidates hook so the panel tests don't require a live RPC scan.
 vi.mock("@/hooks/use-liquidation-candidates", () => ({
-  useLiquidationCandidates: () => ({
+  useLiquidationCandidates: vi.fn(() => ({
     candidates: [],
     latestLedger: null,
     isLoading: false,
     isError: false,
     error: null,
     refresh: vi.fn(),
-  }),
+  })),
 }));
 
 // ---------------------------------------------------------------------------
