@@ -26,6 +26,7 @@ import { getReferenceTime } from "@/lib/oracle";
 import { useOracleGuard } from "@/hooks/use-oracle-guard";
 import { queryKeys } from "@/lib/query-keys";
 import { useWallet } from "@/components/wallet";
+import LiquidationCandidates from "@/components/liquidation-candidates";
 
 // ---------------------------------------------------------------------------
 // Small formatting helpers
@@ -81,6 +82,17 @@ export default function LiquidatePanel() {
   const [txHash, setTxHash] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Selecting a candidate row fills the input and immediately runs the lookup.
+  const handleSelectCandidate = useCallback((address: string) => {
+    setAddressError(null);
+    setRepayInput("");
+    setAmountError(null);
+    setTxHash(null);
+    setSubmitError(null);
+    setBorrowerInput(address);
+    setSubmittedBorrower(address);
+  }, []);
 
   // ----- Position query -----
   const positionQuery = useQuery<BorrowerPosition, Error>({
@@ -341,6 +353,9 @@ export default function LiquidatePanel() {
         <h1 className="text-2xl font-bold">{t("title")}</h1>
         <p className="mt-1 text-sm mut">{t("subtitle")}</p>
       </div>
+
+      {/* Candidates table */}
+      <LiquidationCandidates onSelect={handleSelectCandidate} />
 
       {/* Borrower lookup */}
       <section className="rounded-xl border border-[var(--line)] p-4 space-y-3">
