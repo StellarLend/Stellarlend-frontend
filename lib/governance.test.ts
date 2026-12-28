@@ -1,5 +1,14 @@
+import { scValToNative } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
-import { buildParamChangeProposal, diffParams, getGovernanceSnapshot, type ContractReader } from "./governance";
+import {
+  buildParamChangeProposal,
+  decodeHexHash,
+  decodeUpgradeStatus,
+  diffParams,
+  getGovernanceSnapshot,
+  getUpgradeSnapshot,
+  type ContractReader,
+} from "./governance";
 import { decodeProposalAction } from "./multisig/decode";
 
 const ADMIN = "GADMINADMINADMINADMINADMINADMINADMINADMINADMINADMINADMINAD";
@@ -103,7 +112,8 @@ describe("getGovernanceSnapshot", () => {
           case "get_min_upgrade_delay_ledgers":
             return 17280;
           case "upgrade_status":
-            if (args && args.length > 0 && args[0].switch().name === "scvU64" && args[0].u64().toString() === "1") {
+            const args0Native = args && args.length > 0 ? args[0] : null;
+            if (args0Native !== null && String(scValToNative(args0Native)) === "1") {
               return { Pending: true };
             }
             throw new Error("Proposal not found");

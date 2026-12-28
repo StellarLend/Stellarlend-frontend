@@ -97,7 +97,7 @@ export function ParamChangeForm({
     let cancelled = false;
     setCheckingSigner(true);
     isSigner(wallet.address, multisigContractId)
-      .then((res) => {
+      .then((res: boolean) => {
         if (!cancelled) setIsUserSigner(res);
       })
       .catch(() => {
