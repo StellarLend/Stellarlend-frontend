@@ -52,6 +52,9 @@ describe("Header", () => {
     const governanceLink = screen.getByRole("link", { name: en.nav.governance });
     expect(governanceLink.getAttribute("href")).toBe("/governance");
 
+    const multisigLink = screen.getByRole("link", { name: en.nav.multisig });
+    expect(multisigLink.getAttribute("href")).toBe("/multisig");
+
     const docsLink = screen.getByRole("link", { name: en.nav.docs });
     expect(docsLink.getAttribute("href")).toBe("/docs");
 
@@ -84,6 +87,9 @@ describe("Header", () => {
     const governanceLink = screen.getByRole("link", { name: es.nav.governance });
     expect(governanceLink.getAttribute("href")).toBe("/es/governance");
 
+    const multisigLink = screen.getByRole("link", { name: es.nav.multisig });
+    expect(multisigLink.getAttribute("href")).toBe("/es/multisig");
+
     const docsLink = screen.getByRole("link", { name: es.nav.docs });
     expect(docsLink.getAttribute("href")).toBe("/es/docs");
 
@@ -100,6 +106,56 @@ describe("Header", () => {
 
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeTruthy();
     expect(screen.getByTestId("connect-btn")).toBeTruthy();
+  });
+
+  it("sets aria-current=page on the Multisig link for /es/multisig/3 and no other nav link", () => {
+    mockUsePathname.mockReturnValue("/es/multisig/3");
+    render(
+      <NextIntlClientProvider locale="es" messages={es}>
+        <Header />
+      </NextIntlClientProvider>,
+    );
+
+    // The main nav (desktop) contains the authoritative aria-current attribute.
+    const nav = screen.getByRole("navigation", { name: es.nav.mainNavigation });
+    const multisigLink = within(nav).getByRole("link", { name: es.nav.multisig });
+    expect(multisigLink).toHaveAttribute("aria-current", "page");
+    expect(multisigLink.getAttribute("href")).toBe("/es/multisig");
+
+    // Every other internal nav link must NOT be current.
+    const allNavLinks = within(nav).getAllByRole("link");
+    for (const link of allNavLinks) {
+      if (link !== multisigLink) {
+        expect(link).not.toHaveAttribute("aria-current", "page");
+      }
+    }
+  });
+
+  it("sets no aria-current on any nav link when on the home route", () => {
+    mockUsePathname.mockReturnValue("/");
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <Header />
+      </NextIntlClientProvider>,
+    );
+
+    const nav = screen.getByRole("navigation", { name: en.nav.mainNavigation });
+    const allNavLinks = within(nav).getAllByRole("link");
+    for (const link of allNavLinks) {
+      expect(link).not.toHaveAttribute("aria-current", "page");
+    }
+  });
+
+  it("renders the Multisig link with the Spanish label from es.json", () => {
+    render(
+      <NextIntlClientProvider locale="es" messages={es}>
+        <Header />
+      </NextIntlClientProvider>,
+    );
+
+    const multisigLink = screen.getByRole("link", { name: es.nav.multisig });
+    expect(multisigLink).toBeTruthy();
+    expect(multisigLink.getAttribute("href")).toBe("/es/multisig");
   });
 
   it("toggles the mobile menu, closes on Escape, and returns focus to the button", async () => {
