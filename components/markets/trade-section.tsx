@@ -28,6 +28,7 @@ import type {
   TradeFormSigner,
   TradeFormToastCenter,
 } from "@/hooks/use-trade-form";
+import type { ConfirmSignReview } from "@/lib/sign-review";
 import type { TradeOracleGuard } from "@/hooks/use-oracle-guard";
 import { useTradeForm } from "@/hooks/use-trade-form";
 import { useProtocolStatus } from "@/components/protocol-status";
@@ -50,6 +51,8 @@ export type TradeSectionProps = {
   balances: AccountBalancesMap;
   rawAccount: HorizonAccount | null;
   signTransaction: TradeFormSigner;
+  /** Pre-signature review; the shell renders its dialog. */
+  confirmSimulation?: ConfirmSignReview;
   onChainMode: boolean;
   /** Markets with the freshest parameters (activeMarkets). */
   markets: Market[];
@@ -73,6 +76,7 @@ export function TradeSection({
   balances,
   rawAccount,
   signTransaction,
+  confirmSimulation,
   onChainMode,
   markets,
   positions,
@@ -124,6 +128,7 @@ export function TradeSection({
     evaluateOracle,
     trustlineMissing: missingTrustline,
     signTransaction,
+    confirmSimulation,
     save,
     pendingTxs,
     addToast,
@@ -131,16 +136,18 @@ export function TradeSection({
   });
 
   // A newly selected market starts with a clean message/tx state; closing the
-  // sheet also clears the typed amount.
+  // sheet also clears the typed amount. Keyed on the symbol: price refreshes
+  // replace the market object and must not clear a pending transaction.
+  const marketSymbol = market?.symbol;
   const setAmount = tradeForm.setAmount;
   const resetForm = tradeForm.reset;
   useEffect(() => {
-    if (!market) {
+    if (!marketSymbol) {
       setAmount("");
       return;
     }
     resetForm();
-  }, [market, setAmount, resetForm]);
+  }, [marketSymbol, setAmount, resetForm]);
 
   const oracleGuard = tradeForm.oracleGuard;
   const oracleReasonId = oracleGuard.reason ? "oracle-guard-reason" : undefined;

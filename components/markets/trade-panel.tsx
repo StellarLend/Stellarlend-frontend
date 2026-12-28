@@ -194,6 +194,7 @@ export default function TradePanel({
         className="btn w-full"
         onClick={onSubmit}
         disabled={busy || submitBlocked}
+        aria-describedby={oracleGuardId}
         title={
           duplicatePending
             ? t("status.duplicatePending")

@@ -34,8 +34,9 @@ All commands below match `package.json`:
 | `npm run check-lockfile` | `node scripts/check-lockfile.mjs` | Verify `package-lock.json` registry origins and integrity hashes. |
 | `npm run check-bundle-size` | `node scripts/check-bundle-size.mjs` | Compare each route's gzipped first-load JS (from `.next` build manifests) against `bundle-budgets.json` and fail on overruns. |
 | `npm run check-lending-errors` | `node scripts/check-lending-errors.mjs` | Verify `lib/errors/lending-errors.ts` matches `lib/errors/lending-errors.snapshot.json`. |
-| `npm test` | `node scripts/check-lockfile.mjs && vitest run --config vitest.config.ts && node --test scripts/check-lockfile.test.mjs lib/demo-ledger.test.mjs lib/csp.test.mjs scripts/check-lending-errors.node.mjs && node scripts/check-lending-errors.mjs` | Run the full local verification chain (lockfile check, Vitest unit tests, `node --test` suites, and lending error snapshot check). |
-| `npm run test:coverage` | `vitest run --config vitest.config.ts --coverage && node --test lib/demo-ledger.test.mjs lib/csp.test.mjs scripts/check-lending-errors.node.mjs && node scripts/check-lending-errors.mjs` | Run unit tests with V8 coverage reporting plus the `node --test` and lending error checks (used in CI). |
+| `npm test` | `vitest run --config vitest.config.ts && npm run test:node` | Run Vitest unit tests and all `node --test` suites. |
+| `npm run test:coverage` | `vitest run --config vitest.config.ts --coverage && npm run test:node` | Run unit tests with V8 coverage reporting plus all `node --test` suites (used in CI). |
+| `npm run test:node` | `node --test scripts/check-lockfile.test.mjs scripts/check-bundle-size.test.mjs lib/demo-ledger.test.mjs lib/csp.test.mjs lib/next-headers.test.mjs lib/routes-structure.test.mjs scripts/check-lending-errors.node.mjs` | Run all `node --test` suites. |
 | `npm run test:e2e` | `playwright test` | Run Playwright end-to-end browser tests. |
 | `npm run test:integration` | `vitest run --config vitest.integration.config.ts` | Run Soroban contract-client integration tests against a local Stellar Quickstart node. |
 

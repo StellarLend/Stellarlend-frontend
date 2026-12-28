@@ -10,6 +10,7 @@ import {
 import { signTransaction } from '@stellar/freighter-api';
 import { config } from '../config';
 import { isAccountId, isContractId } from '../stellar-address';
+import { isValidGAddress } from '../api/address';
 import { toBaseUnits } from '../amount';
 import { computeApprovalBindingHash, verifyAuthEntryBinding } from './binding';
 import {
@@ -20,8 +21,9 @@ import {
 } from './reads';
 import { parseMultisigError } from './types';
 import { getRpcServer, pollTransactionStatus } from '../rpc-tx';
+import { summariseSimulation, type ConfirmSignReview } from '../sign-review';
 
-export { isSigner };
+export { isValidGAddress };
 
 export const MULTISIG_POLL_TIMEOUT_MS = 30_000;
 export const MULTISIG_POLL_INTERVAL_MS = 2_000;
@@ -77,7 +79,7 @@ export interface BatchExecuteResult {
 export function isValidStellarAddress(address?: string | null): boolean {
   if (!address || typeof address !== 'string') return false;
   const trimmed = address.trim();
-  return isContractId(trimmed) || isAccountId(trimmed);
+  return isContractId(trimmed) || isValidGAddress(trimmed);
 }
 
 function toUtf8Bytes(str: string): Uint8Array {
@@ -120,7 +122,7 @@ export function buildProposalArgs(
     const encodedSigners: xdr.ScVal[] = [];
     for (const rawSigner of p.signers) {
       const signer = typeof rawSigner === 'string' ? rawSigner.trim() : '';
-      if (!isAccountId(signer)) {
+      if (!isValidGAddress(signer)) {
         throw new Error(`Invalid signer G-address: "${rawSigner}"`);
       }
       if (seen.has(signer)) {
@@ -221,6 +223,8 @@ export interface ActionOptions {
   customRpcServer?: rpc.Server;
   simulatedAuthEntries?: any[]; // for testing
   knownSigners?: string[];
+  /** Shows the simulated fee, resources and auth entries before signing. */
+  confirmSimulation?: ConfirmSignReview;
 }
 
 /**
@@ -293,10 +297,16 @@ export async function executeMultisigWrite(
     }
   }
 
-  // 5. Assemble prepared transaction
+  // 5. Let the user review the simulated fee, resources and auth entries
+  if (options.confirmSimulation) {
+    const confirmed = await options.confirmSimulation(summariseSimulation(simulated, tx));
+    if (!confirmed) throw new Error('Transaction cancelled.');
+  }
+
+  // 6. Assemble prepared transaction
   const preparedTx = rpc.assembleTransaction(tx, simulated).build();
 
-  // 6. Request Freighter signature
+  // 7. Request Freighter signature
   const signRes = await freighter(preparedTx.toXDR(), {
     networkPassphrase,
   });
@@ -307,7 +317,7 @@ export async function executeMultisigWrite(
 
   const signedXdr = typeof signRes === 'string' ? signRes : (signRes as any).signedTxXdr;
 
-  // 7. Submit to network
+  // 8. Submit to network
   const sendRes = await rpcServer.sendTransaction(
     TransactionBuilder.fromXDR(signedXdr, networkPassphrase) as any
   );
@@ -316,7 +326,7 @@ export async function executeMultisigWrite(
     throw new Error(`Transaction submission rejected: ${sendRes.errorResult?.toXDR('base64') || 'Unknown error'}`);
   }
 
-  // 8. Poll confirmation
+  // 9. Poll confirmation
   const txResponse = await pollTransactionStatus(sendRes.hash, {
     server: rpcServer,
     timeoutMs: MULTISIG_POLL_TIMEOUT_MS,

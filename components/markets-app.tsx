@@ -29,6 +29,7 @@ import { OnboardingChecklist } from "./onboarding-checklist";
 import OraclePanel from "./oracle-panel";
 import { PortfolioRisk } from "./portfolio-risk";
 import { useOracleGuard } from "@/hooks/use-oracle-guard";
+import { useSignReview } from "@/hooks/use-sign-review";
 import { useMarketParams } from "@/hooks/use-market-params";
 import { useMarketQueryState } from "@/hooks/use-market-query-state";
 import { usePosition } from "@/hooks/use-position";
@@ -84,6 +85,7 @@ function MarketsAppInner() {
 
   const {
     position,
+    assetPositions,
     debtBreakdown,
     elapsedSeconds,
     positionError,
@@ -93,6 +95,8 @@ function MarketsAppInner() {
 
   const [sel, setSel] = useState<Market | null>(null);
   const [demoNotice, setDemoNotice] = useState<string | null>(null);
+  // Shows the simulated fee, resources and auth entries before every signature.
+  const { confirm: confirmSignReview, dialog: signReviewDialog } = useSignReview();
   const trustline = useTrustlinePrompts({
     addTrustline,
     translate: (key: string) => t(key),
@@ -295,6 +299,7 @@ function MarketsAppInner() {
         balances={balances}
         rawAccount={rawAccount}
         signTransaction={signTransaction}
+        confirmSimulation={confirmSignReview}
         onChainMode={onChainMode}
         markets={activeMarkets}
         positions={marketPositions}
@@ -335,6 +340,8 @@ function MarketsAppInner() {
           {t("resetDemo")}
         </Button>
       </div>
+
+      {signReviewDialog}
     </div>
   );
 }

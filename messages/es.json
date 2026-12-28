@@ -16,7 +16,8 @@
     "governance": "Gobernanza",
     "amm": "AMM",
     "vesting": "Vesting",
-    "liquidate": "Liquidar"
+    "liquidate": "Liquidar",
+    "multisig": "Multisig"
   },
   "errors": {
     "boundary": {
@@ -97,6 +98,10 @@
     "install": "Instalar",
     "connecting": "Conectando...",
     "close": "Cerrar",
+    "copyAddress": "Copiar dirección",
+    "copied": "Dirección copiada",
+    "copyFailed": "No se pudo copiar la dirección",
+    "viewOnExplorer": "Ver cuenta en el explorador",
     "fundWithFriendbot": "Financiar con Friendbot",
     "funding": "Financiando...",
     "fundTooltip": "Obtener XLM de prueba gratis del Friendbot de Stellar",
@@ -997,7 +1002,24 @@
     "txSuccessHeading": "Liquidación enviada",
     "viewOnExplorer": "Ver transacción",
     "errorHeading": "Liquidación fallida",
-    "lookupError": "No se pudo cargar la posición"
+    "lookupError": "No se pudo cargar la posición",
+    "candidates": {
+      "heading": "Candidatos a liquidación",
+      "scannedThrough": "Escaneado hasta el ledger {ledger}",
+      "hideHealthy": "Ocultar saludables",
+      "refresh": "Actualizar",
+      "scanning": "Escaneando…",
+      "scanError": "Error en el escaneo",
+      "empty": "No se encontraron prestatarios recientes.",
+      "colAddress": "Dirección",
+      "colHealth": "Salud",
+      "colDebt": "Deuda",
+      "colStatus": "Estado",
+      "liquidatable": "Liquidable",
+      "select": "Seleccionar",
+      "selectAriaLabel": "Seleccionar prestatario {address}",
+      "refreshAriaLabel": "Actualizar candidatos"
+    }
   },
   "meta": {
     "home": {
@@ -1303,5 +1325,25 @@
     "grantClaimed": "Reclamado",
     "grantClaimable": "Reclamable",
     "grantStart": "Inicio"
+  },
+  "signReview": {
+    "title": "Revisa antes de firmar",
+    "description": "Revisa este resultado de simulación antes de que tu billetera pida una firma.",
+    "contract": "Contrato",
+    "method": "Método",
+    "arguments": "Argumentos",
+    "noArguments": "Sin argumentos",
+    "fee": "Comisión total",
+    "feeBreakdown": "Base {base} + recursos {resource}",
+    "highFee": "Esta comisión es más alta de lo habitual.",
+    "resources": "Recursos",
+    "instructions": "Instrucciones",
+    "readBytes": "Bytes leídos",
+    "writeBytes": "Bytes escritos",
+    "authEntries": "Autorizaciones",
+    "noAuthEntries": "Sin autorizaciones",
+    "authEntry": "{address} autoriza {method} en {contract}",
+    "confirm": "Confirmar y firmar",
+    "cancel": "Cancelar"
   }
 }

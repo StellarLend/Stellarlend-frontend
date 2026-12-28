@@ -14,6 +14,7 @@ import { calculateBurnAmounts, calculateMintShares } from "./liquidity-math";
 import { minOutFromSlippage } from "./quote";
 import { validateFirstDeposit } from "./validate";
 import { classifySendResult, pollTransactionStatus } from "@/lib/rpc-tx";
+import { summariseSimulation, type ConfirmSignReview } from "@/lib/sign-review";
 
 const NETWORK_PASSPHRASE = config.networkPassphrase;
 export const QUOTE_STALE_MS = 30_000;
@@ -53,6 +54,8 @@ export type LiquidityAction =
 export type LiquidityActionParams = {
   slippageBps?: bigint;
   deadline?: bigint;
+  /** Shows the simulated fee, resources and auth entries before signing. */
+  confirmSimulation?: ConfirmSignReview;
 };
 
 type HorizonAccount = { balances?: Array<Record<string, unknown>> };
@@ -420,6 +423,7 @@ async function signSubmitAndPoll(
   address: string,
   method: string,
   args: ReturnType<typeof nativeToScVal>[],
+  confirmSimulation?: ConfirmSignReview,
 ): Promise<string> {
   const freighter = await import("@stellar/freighter-api");
   const rpcServer = server();
@@ -431,6 +435,14 @@ async function signSubmitAndPoll(
     .addOperation(new Contract(config.ammId).call(method, ...args))
     .setTimeout(30)
     .build();
+  const simulation = await rpcServer.simulateTransaction(transaction);
+  if (rpc.Api.isSimulationError(simulation)) {
+    throw new Error(contractErrorMessage(simulation.error));
+  }
+  if (confirmSimulation) {
+    const confirmed = await confirmSimulation(summariseSimulation(simulation, transaction));
+    if (!confirmed) throw new Error("Transaction cancelled.");
+  }
   const prepared = await rpcServer.prepareTransaction(transaction);
   const signed = await freighter.signTransaction(prepared.toXDR(), { networkPassphrase: NETWORK_PASSPHRASE });
   if (signed.error) throw new Error(signed.error.message);
@@ -494,7 +506,7 @@ export async function submitLiquidityAction(
       minShares,
       deadline,
     );
-    return signSubmitAndPoll(address, method, args);
+    return signSubmitAndPoll(address, method, args, params.confirmSimulation);
   } else {
     // Calculate minimum output amounts for removal based on slippage tolerance
     const preview = calculateBurnAmounts(action.shares, current.totalSupply, current.reserveA, current.reserveB);
@@ -509,7 +521,7 @@ export async function submitLiquidityAction(
       amountBMin,
       deadline,
     );
-    return signSubmitAndPoll(address, method, args);
+    return signSubmitAndPoll(address, method, args, params.confirmSimulation);
   }
 }
 
@@ -520,6 +532,8 @@ export type SwapParams = {
   quotedAmountOut: bigint;
   quoteTimestamp: number;
   feeBps?: bigint;
+  /** Shows the simulated fee, resources and auth entries before signing. */
+  confirmSimulation?: ConfirmSignReview;
 };
 
 export async function submitSwap(
@@ -554,5 +568,5 @@ export async function submitSwap(
   const minOut = minOutFromSlippage(effectiveAmountOut, slippageBps);
   const { method, args } = buildSwapArgs(address, params.amountIn, minOut, params.aForB);
 
-  return signSubmitAndPoll(address, method, args);
+  return signSubmitAndPoll(address, method, args, params.confirmSimulation);
 }

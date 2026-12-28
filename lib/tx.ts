@@ -12,6 +12,7 @@ import {
   getRpcServer,
   pollTransactionStatus as pollSharedTransactionStatus,
 } from "./rpc-tx";
+import { summariseSimulation, type ConfirmSignReview } from "./sign-review";
 
 export { getRpcServer };
 
@@ -28,6 +29,8 @@ export interface TxSubmitOptions {
   verifyCallerRole?: () => Promise<void>;
   pollIntervalMs?: number;
   timeoutMs?: number;
+  /** Shows the simulated fee, resources and auth entries before signing. */
+  confirmSimulation?: ConfirmSignReview;
 }
 
 /**
@@ -107,10 +110,16 @@ export async function executeContractCall(
     throw new Error(decoded.message || errMsg);
   }
 
-  // 4. Assemble prepared transaction
+  // 4. Let the user review the simulated fee, resources and auth entries
+  if (options.confirmSimulation) {
+    const confirmed = await options.confirmSimulation(summariseSimulation(simulated, tx));
+    if (!confirmed) throw new Error("Transaction cancelled.");
+  }
+
+  // 5. Assemble prepared transaction
   const preparedTx = rpc.assembleTransaction(tx, simulated).build();
 
-  // 5. Request Freighter signature
+  // 6. Request Freighter signature
   let signRes: any;
   try {
     let txXdr: string;
@@ -138,7 +147,7 @@ export async function executeContractCall(
     throw new Error("No signed transaction XDR returned by Freighter.");
   }
 
-  // 6. Submit to network
+  // 7. Submit to network
   // Pass an object with toXdr() to avoid jsdom Uint8Array cross-realm deserialization quirks
   const sendRes = await rpcServer.sendTransaction({
     toXdr: () => signedXdr,
@@ -150,7 +159,7 @@ export async function executeContractCall(
     throw new Error(decoded.message || errText);
   }
 
-  // 7. Poll confirmation
+  // 8. Poll confirmation
   const confirmedTx = await pollTransactionStatus(
     sendRes.hash,
     rpcServer,

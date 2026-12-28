@@ -13,11 +13,13 @@ import { usePosition } from "./use-position";
 
 const readPosition = vi.fn();
 const readDebtBreakdown = vi.fn();
+const readAssetPosition = vi.fn();
 
 vi.mock("@/lib/lending-client", () => ({
   isOnChainConfigured: () => true,
   readPosition: (...args: unknown[]) => readPosition(...args),
   readDebtBreakdown: (...args: unknown[]) => readDebtBreakdown(...args),
+  readAssetPosition: (...args: unknown[]) => readAssetPosition(...args),
 }));
 
 const ADDRESS = "GAAAAAAA";
@@ -31,6 +33,8 @@ const BREAKDOWN = { principal: 39n, accrued: 1n, total: 40n };
 beforeEach(() => {
   readPosition.mockReset();
   readDebtBreakdown.mockReset();
+  readAssetPosition.mockReset();
+  readAssetPosition.mockResolvedValue({ collateral: 0n, debt: 0n });
 });
 
 describe("usePosition", () => {

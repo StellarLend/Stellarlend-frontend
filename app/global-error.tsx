@@ -2,11 +2,12 @@
 
 import { useEffect } from "react";
 import { reportError } from "@/lib/report-error";
+import enMessages from "@/messages/en.json";
+import esMessages from "@/messages/es.json";
 
-const TITLE_TEXT = "Application error";
-const DESC_TEXT =
-  "A critical system error occurred. Please try reloading the application.";
-const RETRY_TEXT = "Try again";
+export function detectLocale(pathname: string): "en" | "es" {
+  return pathname === "/es" || pathname.startsWith("/es/") ? "es" : "en";
+}
 
 export default function GlobalError({
   error,
@@ -15,6 +16,10 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const pathname = typeof window !== "undefined" ? window.location.pathname : "";
+  const locale = detectLocale(pathname);
+  const t = locale === "es" ? esMessages.errors.global : enMessages.errors.global;
+
   useEffect(() => {
     reportError(error, {
       boundary: "global-error",
@@ -23,7 +28,7 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <html lang="en">
+    <html lang={locale}>
       <body
         style={{
           margin: 0,
@@ -72,7 +77,7 @@ export default function GlobalError({
               margin: "0 0 8px",
             }}
           >
-            {TITLE_TEXT}
+            {t.title}
           </h1>
           <p
             style={{
@@ -82,7 +87,7 @@ export default function GlobalError({
               lineHeight: "1.5",
             }}
           >
-            {DESC_TEXT}
+            {t.description}
           </p>
           <button
             onClick={() => reset()}
@@ -97,7 +102,7 @@ export default function GlobalError({
               cursor: "pointer",
             }}
           >
-            {RETRY_TEXT}
+            {t.tryAgain}
           </button>
         </div>
       </body>

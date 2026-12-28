@@ -139,4 +139,23 @@ describe("buildMetadata", () => {
       buildMetadata({ locale: "en", path: "/markets?tab=1", title: "t", description: "d" }),
     ).toThrow("Metadata path must not contain a query string or hash");
   });
+
+  it("sets robots to noindex, nofollow when noIndex is true and omits it by default", () => {
+    const defaultMeta = buildMetadata({
+      locale: "en",
+      path: "/markets",
+      title: "t",
+      description: "d",
+    });
+    expect(defaultMeta.robots).toBeUndefined();
+
+    const noIndexMeta = buildMetadata({
+      locale: "en",
+      path: "/admin/emergency",
+      title: "t",
+      description: "d",
+      noIndex: true,
+    });
+    expect(noIndexMeta.robots).toEqual({ index: false, follow: false });
+  });
 });

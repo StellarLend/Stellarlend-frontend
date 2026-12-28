@@ -29,6 +29,7 @@ import { simulateRead } from "@/lib/soroban-read";
 import { classifySendResult, pollTransactionStatus, getRpcServer } from "@/lib/rpc-tx";
 import type { Signer } from "@/lib/wallets/types";
 import { getSorobanServer } from "@/lib/rpc";
+import { summariseSimulation, type ConfirmSignReview } from "@/lib/sign-review";
 
 export const HEALTH_FACTOR_SCALE = 10_000n;
 export const HEALTH_FACTOR_NO_DEBT = 100_000_000n;
@@ -60,11 +61,18 @@ export type LendingSigner = (
 ) => Promise<{ signedTxXdr?: string; error?: { message: string } | null }>;
 
 export type SubmitLendingActionOptions =
-  | { signTransaction: Signer; networkPassphrase: string }
+  | {
+      signTransaction: Signer;
+      networkPassphrase: string;
+      /** Shows the simulated fee, resources and auth entries before signing. */
+      confirmSimulation?: ConfirmSignReview;
+    }
   | {
       /** Custom signer (e.g. keypair-backed signer for integration tests). */
       signer: LendingSigner;
       networkPassphrase?: string;
+      /** Shows the simulated fee, resources and auth entries before signing. */
+      confirmSimulation?: ConfirmSignReview;
     };
 
 export const NETWORK_PASSPHRASE =
@@ -249,6 +257,10 @@ export async function submitLendingAction(
     if (rpc.Api.isSimulationError(simulation)) {
       return notify(failed(simulation.error));
     }
+    if (options.confirmSimulation) {
+      const confirmed = await options.confirmSimulation(summariseSimulation(simulation, transaction));
+      if (!confirmed) return notify({ status: "cancelled", hash: null, error: null });
+    }
     const prepared = await rpcServer.prepareTransaction(transaction);
     notify({ status: "pending", hash: null, error: null });
     const signedXdr = await signTransaction(prepared.toXDR(), {
@@ -421,6 +433,10 @@ export async function submitAssetAction(
     const simulation = await rpcServer.simulateTransaction(transaction);
     if (rpc.Api.isSimulationError(simulation)) {
       return notify(failed(simulation.error));
+    }
+    if (options.confirmSimulation) {
+      const confirmed = await options.confirmSimulation(summariseSimulation(simulation, transaction));
+      if (!confirmed) return notify({ status: "cancelled", hash: null, error: null });
     }
     const prepared = await rpcServer.prepareTransaction(transaction);
     notify({ status: "pending", hash: null, error: null });

@@ -8,7 +8,7 @@
  *   - The amount input plus locale-aware parsing and localized validation
  *     messages (empty, invalid format, negative, too many decimals, too large).
  *   - The projected position / repay breakdown preview for the typed amount.
- *   - Submit for both paths: on-chain submitLendingAction (with pending-tx
+ *   - Submit for both paths: on-chain submitLendingAction / submitAssetAction (with pending-tx
  *     duplicate guard and toast tracking) and the demo ledger fallback.
  *   - The Max button computation for the selected market and mode.
  */
@@ -42,9 +42,11 @@ import {
   type TradeMode,
 } from "@/lib/projection";
 import {
+  submitAssetAction,
   submitLendingAction,
   type LendingTx,
 } from "@/lib/lending-client";
+import type { ConfirmSignReview } from "@/lib/sign-review";
 import type { PendingTxEntry, PendingTxKind } from "@/lib/pending-tx";
 import type { TradeOracleGuard } from "./use-oracle-guard";
 import type { RepayBreakdownPreview } from "@/components/trade-preview";
@@ -100,6 +102,8 @@ export type TradeFormDeps = {
   /** True when the selected classic asset is missing a trustline. */
   trustlineMissing: boolean;
   signTransaction: TradeFormSigner;
+  /** Shows the simulated fee, resources and auth entries before signing. */
+  confirmSimulation?: ConfirmSignReview;
   /** Persists the next demo ledger. */
   save: (next: Ledger) => void;
   pendingTxs: TradeFormPendingTxs;
@@ -161,6 +165,7 @@ export function useTradeForm(deps: TradeFormDeps): UseTradeFormReturn {
     evaluateOracle,
     trustlineMissing,
     signTransaction,
+    confirmSimulation,
     save,
     pendingTxs,
     addToast,
@@ -258,30 +263,34 @@ export function useTradeForm(deps: TradeFormDeps): UseTradeFormReturn {
         tx: { status: "pending", hash: null, error: null },
       });
       setTx({ status: "pending", hash: null, error: null });
-      const result = await submitLendingAction(
-        address,
-        action,
-        n,
-        {
-          signTransaction,
-          networkPassphrase: config.networkPassphrase,
-        },
-        (updatedTx) => {
-          setTx(updatedTx);
-          addToast({ id: toastId, action: action as PendingTxKind, symbol: market.symbol, tx: updatedTx });
-          // Persist to localStorage as soon as the hash is available.
-          if (updatedTx.hash && updatedTx.status === "pending") {
-            pendingTxs.record({
-              hash: updatedTx.hash,
-              action: action as PendingTxKind,
-              asset: market.symbol,
-              amount: n.toString(),
-              submittedAt: Date.now(),
-              status: "pending",
-            });
-          }
+      const signOptions = {
+        signTransaction,
+        networkPassphrase: config.networkPassphrase,
+        confirmSimulation,
+      };
+      const onUpdate = (updatedTx: LendingTx) => {
+        setTx(updatedTx);
+        addToast({ id: toastId, action: action as PendingTxKind, symbol: market.symbol, tx: updatedTx });
+        // Persist to localStorage as soon as the hash is available.
+        if (updatedTx.hash && updatedTx.status === "pending") {
+          pendingTxs.record({
+            hash: updatedTx.hash,
+            action: action as PendingTxKind,
+            asset: market.symbol,
+            amount: n.toString(),
+            submittedAt: Date.now(),
+            status: "pending",
+          });
         }
-      );
+      };
+
+      // Native XLM uses the single-asset entrypoints; all other live markets
+      // use the per-asset entrypoints (*_asset) with the SAC contract address.
+      const assetAddress = config.marketAssets[market.symbol];
+      const isNativeMarket = market.asset === "native";
+      const result = isNativeMarket || !assetAddress
+        ? await submitLendingAction(address, action, n, signOptions, onUpdate)
+        : await submitAssetAction(address, action, assetAddress, n, signOptions, onUpdate);
       if (result.status === "confirmed") {
         setAmt("");
         await onConfirmed?.();
@@ -367,6 +376,7 @@ export function useTradeForm(deps: TradeFormDeps): UseTradeFormReturn {
     pendingTxs,
     addToast,
     signTransaction,
+    confirmSimulation,
     ledger,
     markets,
     save,
